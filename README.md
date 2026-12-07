@@ -6,9 +6,9 @@ Keep worktrees, notes and blockers in one place. The board is a plain `.worktree
 
 **Development preview.** The canvas editor works and is covered by automated and headless browser checks. It has not yet been tested inside the Orca desktop app; see [Verification](#verification).
 
-![Pawprint Board example board on warm paper, with a pinned note selected and its four link arrows showing](docs/screenshots/headless-preview-paper.png)
+![Design concept showing cat-paw Git branches, two worktrees, a selected sticky note with four arrows, and a pinned-notes sidebar](docs/design/pawprint-board/combined-canvas-concept.png)
 
-*Headless Chromium preview of the shipped example board, run with a stand-in Orca host ([tools/preview](tools/preview/README.md)). Not captured inside Orca. The cards are example data.*
+*Design concept showing how the planned cat-paw Git view could sit beside the worktree canvas. See the [working preview](#try-it) and the [design gallery](#design-gallery).*
 
 ## Install the development preview
 
@@ -39,6 +39,10 @@ Orca's workspace-write permission also covers renaming workspaces, hiding projec
 7. Save the tab with ⌘S, close it, and reopen the file. Everything is still there.
 
 Choose **Pawprint Board** in the **+** menu for an empty board.
+
+![Pawprint Board example board on warm paper, with a pinned note selected and its four link arrows showing](docs/screenshots/headless-preview-paper.png)
+
+*Headless Chromium preview of the shipped example board, run with a stand-in Orca host ([tools/preview](tools/preview/README.md)). The cards contain example data.*
 
 ## Using the board
 
@@ -118,11 +122,21 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 - No GitHub or CI sync for PRs, no cloud sync, no multi-user editing.
 - Note resizing and multi-select.
 
-## Design concept
+## Design gallery
 
-![Concept: linking a pinned note to a worktree](docs/design/pawprint-board/worktree-board-connect-and-pin.png)
+### Sticky notes, links, and pinning
 
-*Illustrative concept image, not a screenshot.* See [design notes and cat-paw studies](docs/design/pawprint-board/README.md).
+![Concept showing a sticky note with four outward arrows, a pin, and a pinned shortcut beside the board](docs/design/pawprint-board/worktree-board-connect-and-pin.png)
+
+*Interaction study for starting a link from any side of a selected note and jumping back to that same note from the pinned list.*
+
+### Cat-paw branches
+
+![Cat-paw Git graph study showing six natural coat patterns and how they are reused across eight branches](docs/design/pawprint-board/git-graph-cat-paw-palette-preview.png)
+
+*Git history study. The branch tips use natural cat coats and soft colored-pencil outlines. Commit markers and branch names stay visible as colors repeat.*
+
+[Straight-arm comparison and palette rules](docs/design/pawprint-board/README.md)
 
 ## Project documentation
 

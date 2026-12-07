@@ -4,11 +4,14 @@ The canvas takes cues from Knovum's spacing, compact toolbar, and connection han
 
 The following images are illustrative ImageGen concepts.
 
+- [Combined canvas with cat-paw Git history, linked sticky notes, and pinning](combined-canvas-concept.png)
 - [Connection handles and pinned notes](worktree-board-connect-and-pin.png)
 - [Six natural coats and a branch reuse example](git-graph-cat-paw-palette-preview.png)
 - [Straight and gently curved arms side by side](git-graph-cat-paws-straight-vs-curve.png)
 
 The Git study uses straight arms of a consistent width, rounded paw pads, and soft colored-pencil outlines. A paw marks the branch tip. Selecting it highlights that path and shows its latest commit.
+
+The combined view keeps the Git history beside the board. Git parent links stay inside the history view. The board keeps its own dependency and reference links between worktree cards and sticky notes.
 
 Branch paths can reuse six natural coats. Names, markings, and selection help readers track dense graphs. As a path grows, the renderer can add new markings of the same scale, choosing them from a fixed set with a deterministic per-path sequence.
 
