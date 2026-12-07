@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 2,
+  "id": "pawprint-board",
+  "name": "Pawprint Board",
+  "version": "0.1.0",
+  "description": "A local-first worktree canvas for Orca. Development preview.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "sandboxed-ui",
+  "pluginApi": 1,
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "pawprint-board",
+        "title": "Pawprint Board",
+        "extensions": [
+          ".worktree-board.json"
+        ],
+        "entry": "editor/main.ts",
+        "frame": "isolated"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "pawprint-board",
+        "title": "Pawprint Board",
+        "extension": ".worktree-board.json",
+        "template": "fixtures/empty.worktree-board.json"
+      }
+    ]
+  },
+  "publisher": "yuipan0611"
+}
