@@ -892,7 +892,7 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
         button(kind === 'blocks' ? 'Blocks' : 'Reference', () => commit(M.setEdgeKind(board, edge.id, kind)), {
           className: edge.kind === kind ? 'on' : '',
           disabled: readOnly,
-          title: kind === 'blocks' ? 'The start waits on the end' : 'Related, not blocking'
+          title: kind === 'blocks' ? 'The start blocks the end' : 'Related, not blocking'
         })
       )
     }

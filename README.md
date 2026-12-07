@@ -26,7 +26,7 @@ Orca shows the access the plugin asks for before anything runs:
 | A plugin worker with **workspace read** | Lists your Git worktrees for the worktree picker (`workspace.list`). |
 | **Workspace write** | Shows a worktree when you press **Open** on its card (`workspace.open`). |
 
-Orca's workspace-write permission also covers renaming workspaces, hiding projects and running built-in commands. Pawprint Board calls only `workspace.list` and `workspace.open` ([worker/main.ts](worker/main.ts)). Orca has no narrower permission for opening a worktree. If you decline, the board still works: add cards by hand and use the example cards.
+Orca's workspace-write permission also covers renaming workspaces, hiding projects and running built-in commands. Pawprint Board calls only `workspace.list` and `workspace.open` ([worker/main.ts](worker/main.ts)). Approve the permissions in Orca to install this preview. Once the editor is enabled, example cards and manually added cards are available whenever the worktree picker is unavailable.
 
 ## Try it
 
@@ -51,7 +51,7 @@ Choose **Pawprint Board** in the **+** menu for an empty board.
 | Edit a note | Double-click it, or select it and press Enter. **Esc** or clicking away saves; a note left empty is discarded |
 | Pin or unpin | The pin on the note, **Pin**/**Unpin** above a selected note, or **×** in the pinned list. Pinning never moves the note |
 | Link two items | Select one, drag one of its four arrows onto another. Drop on empty canvas or press **Esc** to cancel |
-| Change a line | Click it or its label: **Blocks** (solid, "the start waits on the end") or **Reference** (dashed) |
+| Change a line | Click it or its label. **Blocks** draws a solid arrow from the blocking item to the item waiting on it. **Reference** draws a dashed line. |
 | Delete | Select and press ⌫, or **Delete** above the selection |
 | Undo / redo | ⌘Z / ⇧⌘Z |
 
