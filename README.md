@@ -2,21 +2,21 @@
 
 A local-first worktree canvas for Orca, with sticky notes, dependency arrows, and an experimental cat-paw design for Git history.
 
-Pawprint Board 讓你把工作區、便利貼和依賴放在同一張畫布，先存本機，需要分享時再交出畫布檔。
+Keep worktrees, notes, and blockers in one place. Save a board locally while you work, then share a copy when it is ready.
 
-**目前是開發預覽。** 這次提交包含外掛入口、畫布資料模型、文件存檔骨架和設計稿。開發中的編輯器先顯示畫布的 JSON，便貼 UI、真實 worktree、分享流程及貓掌 Git 圖各依規格實作與驗證。
+**Development preview.** This repository currently contains the Orca editor entry point, a board model, a working file-session scaffold, and the design documents. The editor currently displays the board as JSON. The interactive canvas is in development.
 
-## 開發預覽
+## Install the development preview
 
-需要 Orca 桌面版 1.4.248 或更新版本。從公開 GitHub repo 安裝開發中的版本：
+Requires Orca Desktop 1.4.248 or later.
 
 ```sh
 orca plugin install yuipan0611/pawprint-board@main
 ```
 
-Orca 會顯示此版本的執行權限與確認步驟。啟用後，在 Orca 建立 `Pawprint Board` 檔案，或開啟 `fixtures/empty.worktree-board.json` 的副本。
+Review the access shown by Orca and follow its approval instructions. Once enabled, create a **Pawprint Board** file in Orca or open a copy of `fixtures/empty.worktree-board.json`.
 
-在自己的 checkout 開發：
+## Develop locally
 
 ```sh
 orca plugin check .
@@ -24,13 +24,19 @@ orca plugin test .
 orca plugin dev watch .
 ```
 
-TypeScript 入口由 Orca 載入。此小樣的本機編輯器可直接開發；若未來引入 React，會另行記錄打包方式。
+Orca loads the TypeScript editor directly.
 
-## 文件
+## Design preview
 
-- [產品規格與驗收](docs/specs/pawprint-board.md)
-- [介面方向與貓掌設計](docs/design/pawprint-board/README.md)
-- [本機保存與分享決策](docs/discussions/2026-12-08-storage-and-sharing.md)
-- [Orca 的社群上架流程](https://api.onorca.dev/plugins/add)
+![Concept: linking a pinned note to a worktree](docs/design/pawprint-board/worktree-board-connect-and-pin.png)
+
+The concept shows a selected note, its four connection handles, and the pinned notes list. See [design notes and cat-paw studies](docs/design/pawprint-board/README.md) for the visual direction.
+
+## Project documentation
+
+- [Product requirements and acceptance criteria](docs/specs/pawprint-board.md)
+- [Local storage and file sharing decisions](docs/discussions/2026-12-08-storage-and-sharing.md)
+- [Git Control reference notes](docs/research/git-control-reference.md)
+- [Orca community publishing guide](https://api.onorca.dev/plugins/add)
 
 [MIT License](LICENSE)

@@ -1,13 +1,15 @@
-# Pawprint Board 介面方向
+# Pawprint Board design notes
 
-原型參照 Knovum 的留白、卡片底、精簡浮動工具列、選取才出現的四邊箭頭及連線吸附。背景可選白、米白和深色。右欄的「已釘選」是回到原便貼的捷徑。下面三張都是使用內建 ImageGen 製作的設計稿。
+The canvas takes cues from Knovum's spacing, compact toolbar, and connection handles that appear when you select a card. A pinned note remains on the canvas and gets a shortcut in the sidebar. The background choices are white, warm paper, and dark.
 
-- [四邊拉線與釘選概念](worktree-board-connect-and-pin.png)
-- [六種自然毛色與重用示意](git-graph-cat-paw-palette-preview.png)
-- [直臂與微彎比較](git-graph-cat-paws-straight-vs-curve.png)
+The following images are illustrative ImageGen concepts.
 
-採直臂、等寬。保留圓形肉球、色鉛筆塗抹和手描外框。貓掌在分支頭，提交圓點留在 Git 歷史路徑上。點貓掌高亮該路徑並顯示最新提交。
+- [Connection handles and pinned notes](worktree-board-connect-and-pin.png)
+- [Six natural coats and a branch reuse example](git-graph-cat-paw-palette-preview.png)
+- [Straight and gently curved arms side by side](git-graph-cat-paws-straight-vs-curve.png)
 
-橘虎斑、灰虎斑、黑貓、白貓、黑白賓士與三花是起始款。分支多時可以重用同款，用分支名稱、明暗、花紋及高亮協助追蹤。不規則色塊用固定尺寸的手繪模板，以穩定的路徑與段落索引選擇、排列及裁切。長臂延伸時往下補圖塊。
+The Git study uses straight arms of a consistent width, rounded paw pads, and soft colored-pencil outlines. A paw marks the branch tip. Selecting it highlights that path and shows its latest commit.
 
-[毛色與色塊規則](git-graph-cat-paw-palette.md) · [產品規格](../../specs/pawprint-board.md)
+Branch paths can reuse six natural coats. Names, markings, and selection help readers track dense graphs. As a path grows, the renderer can add new markings of the same scale, choosing them from a fixed set with a deterministic per-path sequence.
+
+[Palette and rendering rules](git-graph-cat-paw-palette.md) · [Product requirements](../../specs/pawprint-board.md)
