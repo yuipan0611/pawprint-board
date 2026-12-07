@@ -3,12 +3,13 @@
   "id": "pawprint-board",
   "name": "Pawprint Board",
   "version": "0.1.0",
-  "description": "A local-first worktree canvas for Orca. Development preview.",
+  "description": "A local-first worktree canvas for Orca: worktree cards, sticky notes, blocking lines and pinned notes. Development preview.",
   "engines": {
     "orca": ">=1.4.248"
   },
-  "execution": "sandboxed-ui",
+  "execution": "trusted-worker",
   "pluginApi": 1,
+  "main": "worker/main.ts",
   "contributes": {
     "customEditors": [
       {
@@ -27,8 +28,22 @@
         "title": "Pawprint Board",
         "extension": ".worktree-board.json",
         "template": "fixtures/empty.worktree-board.json"
+      },
+      {
+        "id": "pawprint-board-example",
+        "title": "Pawprint Board (example)",
+        "extension": ".worktree-board.json",
+        "template": "fixtures/example.worktree-board.json"
       }
     ]
   },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ],
   "publisher": "yuipan0611"
 }

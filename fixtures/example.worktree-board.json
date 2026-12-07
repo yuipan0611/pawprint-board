@@ -1,0 +1,41 @@
+{
+  "format": "pawprint-board",
+  "version": 1,
+  "title": "Example board",
+  "background": "paper",
+  "items": [
+    {
+      "id": "wt-1",
+      "kind": "worktree",
+      "x": -380,
+      "y": 20,
+      "w": 260,
+      "h": 112,
+      "worktree": { "name": "checkout-redesign", "branch": "feat/checkout-redesign", "source": "fixture" }
+    },
+    {
+      "id": "wt-2",
+      "kind": "worktree",
+      "x": 100,
+      "y": 220,
+      "w": 260,
+      "h": 112,
+      "worktree": { "name": "api-rate-limits", "branch": "fix/api-rate-limits", "source": "fixture" }
+    },
+    {
+      "id": "note-1",
+      "kind": "note",
+      "x": 130,
+      "y": -150,
+      "w": 200,
+      "h": 140,
+      "text": "Example data, not your worktrees.\nCheckout can't ship until the rate-limit fix lands.",
+      "color": "yellow"
+    }
+  ],
+  "edges": [
+    { "id": "edge-1", "from": "wt-2", "to": "wt-1", "fromSide": "left", "toSide": "bottom", "kind": "blocks" },
+    { "id": "edge-2", "from": "note-1", "to": "wt-1", "fromSide": "left", "toSide": "top", "kind": "refs" }
+  ],
+  "pins": ["note-1"]
+}

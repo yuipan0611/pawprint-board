@@ -1,0 +1,217 @@
+// Drives the transpiled editor in headless Chromium against a stand-in Orca host.
+// Usage: node drive.mjs <out from build.mjs> <repo> <path to an existing playwright-core> <shots dir>
+// Exits 1 if any check fails.
+import http from 'node:http'
+import { readFileSync, mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { extname, join } from 'node:path'
+const [site, repo, pwPath, shots] = process.argv.slice(2)
+const { chromium } = createRequire(import.meta.url)(pwPath)
+mkdirSync(shots, { recursive: true })
+const boards = {
+  example: readFileSync(`${repo}/fixtures/example.worktree-board.json`, 'utf8'),
+  empty: readFileSync(`${repo}/fixtures/empty.worktree-board.json`, 'utf8')
+}
+let custom = ''
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x')
+  if (url.pathname === '/') {
+    const text = url.searchParams.get('board') === 'custom' ? custom : boards[url.searchParams.get('board') ?? 'example']
+    const html = readFileSync(join(site, 'index.html'), 'utf8').replace('<script>', `<script>window.__BOARD_TEXT__=${JSON.stringify(text)};`)
+    res.writeHead(200, { 'content-type': 'text/html' }).end(html)
+    return
+  }
+  try {
+    const body = readFileSync(join(site, url.pathname))
+    res.writeHead(200, { 'content-type': extname(url.pathname) === '.js' ? 'text/javascript' : 'text/plain' }).end(body)
+  } catch { res.writeHead(404).end() }
+})
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const base = `http://127.0.0.1:${server.address().port}/`
+const browser = await chromium.launch({ headless: true })
+const results = []
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`) }
+const errors = []
+async function open(query = 'board=example') {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 2 })
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  await page.goto(base + '?' + query)
+  await page.waitForSelector('[data-item], .empty')
+  await page.waitForTimeout(150)
+  return page
+}
+const center = async (page, sel) => { const b = await page.locator(sel).first().boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, b } }
+const blank = (page, avoid = []) => page.evaluate((avoid) => {
+  for (let y = 520; y > 120; y -= 40) for (let x = 120; x < 1000; x += 40) {
+    const hit = document.elementFromPoint(x, y)
+    if (hit?.classList.contains('canvas') && !avoid.some(([ax, ay]) => Math.hypot(ax - x, ay - y) < 260)) return { x, y }
+  }
+}, avoid)
+const count = (page, sel) => page.locator(sel).count()
+const lastBoard = async (page) => JSON.parse(await page.evaluate(() => window.__changes.at(-1) ?? 'null'))
+
+// 1. example board renders
+let page = await open()
+check('example board shows 2 worktree cards, 1 note, 2 lines, 1 pinned row',
+  (await count(page, '.card')) === 2 && (await count(page, '.note')) === 1 && (await count(page, 'path.hit')) === 2 && (await count(page, '.pins li')) === 1)
+check('example cards are labelled as example data', (await count(page, '.badge.example')) === 2)
+await page.screenshot({ path: `${shots}/01-example-paper.png` })
+
+// 2. selection shows four arrows
+let n = await center(page, '[data-item="note-1"]')
+await page.mouse.click(n.x, n.y)
+check('selecting a note shows four directional arrows', (await count(page, '.handle')) === 4)
+await page.screenshot({ path: `${shots}/02-selected-note.png` })
+
+// 3. drop on blank cancels
+let h = await center(page, '.handle[data-handle="right"]')
+await page.mouse.move(h.x, h.y); await page.mouse.down(); await page.mouse.move(h.x + 120, h.y + 40, { steps: 6 }); await page.mouse.up()
+check('dropping a link on blank canvas creates nothing', (await count(page, 'path.hit')) === 2)
+
+// 4. drag to target: preview, highlight, snap, create
+await page.mouse.click(n.x, n.y)
+h = await center(page, '.handle[data-handle="bottom"]')
+let target = await center(page, '[data-item="wt-2"]')
+await page.mouse.move(h.x, h.y); await page.mouse.down()
+await page.mouse.move(target.x, target.b.y + 6, { steps: 10 })
+const highlighted = await page.locator('[data-item="wt-2"].drop-target').count()
+const snapped = await page.locator('path.preview.snapped').count()
+await page.screenshot({ path: `${shots}/03-connect-preview.png` })
+await page.mouse.up()
+check('drag preview snaps to and highlights the target', highlighted === 1 && snapped === 1)
+let saved = await lastBoard(page)
+const newEdge = saved?.edges.find((e) => e.from === 'note-1' && e.to === 'wt-2')
+check('dropping on a card creates a blocks line and saves it', (await count(page, 'path.hit')) === 3 && newEdge?.kind === 'blocks', JSON.stringify(newEdge))
+
+// 5. Esc cancels mid-drag
+await page.mouse.click(n.x, n.y)
+h = await center(page, '.handle[data-handle="left"]')
+target = await center(page, '[data-item="wt-1"]')
+await page.mouse.move(h.x, h.y); await page.mouse.down(); await page.mouse.move(target.x, target.y, { steps: 8 })
+await page.keyboard.press('Escape'); await page.mouse.up()
+check('Esc cancels a link in progress', (await count(page, 'path.hit')) === 3 && (await count(page, 'path.preview')) === 0)
+
+// 6. reference toggle on selected edge
+await page.locator('.edge-label').nth(2).click()
+await page.locator('.selbar button', { hasText: 'Reference' }).click()
+saved = await lastBoard(page)
+check('a selected line can switch to reference', saved.edges.find((e) => e.id === newEdge.id)?.kind === 'refs')
+
+// 7. moving a card moves its lines
+const before = await page.locator('path.hit[data-edge="edge-1"]').getAttribute('d')
+const card = await center(page, '[data-item="wt-1"] .name')
+await page.mouse.move(card.x, card.y); await page.mouse.down(); await page.mouse.move(card.x + 80, card.y + 60, { steps: 8 }); await page.mouse.up()
+const after = await page.locator('path.hit[data-edge="edge-1"]').getAttribute('d')
+saved = await lastBoard(page)
+const moved = saved.items.find((i) => i.id === 'wt-1')
+check('dragging a card moves it and its connected line follows', before !== after && moved.x !== -380, `wt-1 at ${moved.x},${moved.y}`)
+
+// 8. new note: double-click, type, Esc saves; blank note discarded
+let spot = await blank(page)
+await page.mouse.dblclick(spot.x, spot.y)
+await page.waitForTimeout(50)
+await page.keyboard.type('Ship after the rate-limit fix')
+await page.keyboard.press('Escape')
+saved = await lastBoard(page)
+const created = saved.items.find((i) => i.text === 'Ship after the rate-limit fix')
+check('double-click adds a note; typed text is saved without Git or network', !!created)
+const notesBefore = await count(page, '.note')
+spot = await blank(page, [[spot.x, spot.y]])
+await page.mouse.dblclick(spot.x, spot.y); await page.keyboard.press('Escape')
+check('a note left blank is discarded', (await count(page, '.note')) === notesBefore)
+
+// 9. pin, create-and-pin, focus from sidebar
+await page.locator(`[data-item="${created.id}"]`).hover()
+await page.locator(`[data-item="${created.id}"] .pin`).click()
+check('pin adds the note to the sidebar', (await count(page, '.pins li')) === 2)
+await page.locator('.toolbar button', { hasText: 'Note + pin' }).click()
+await page.keyboard.type('Pinned straight away'); await page.keyboard.press('Escape')
+saved = await lastBoard(page)
+const pinnedNew = saved.items.find((i) => i.text === 'Pinned straight away')
+check('"Note + pin" creates a note pinned at the top', saved.pins[0] === pinnedNew?.id && (await count(page, '.pins li')) === 3)
+await page.mouse.wheel(900, 700) // pan far away
+const noteBefore = saved.items.find((i) => i.id === 'note-1')
+await page.locator('.pins li .go', { hasText: 'Example data' }).click()
+await page.waitForTimeout(50)
+const focused = await center(page, '[data-item="note-1"]')
+const canvasBox = (await page.locator('.canvas').boundingBox())
+const dx = Math.abs(focused.x - (canvasBox.x + canvasBox.width / 2)), dy = Math.abs(focused.y - (canvasBox.y + canvasBox.height / 2))
+const noteAfter = (await lastBoard(page)).items.find((i) => i.id === 'note-1')
+check('clicking a pinned row centres the original note without moving it', dx < 2 && dy < 2 && noteAfter.x === noteBefore.x && noteAfter.y === noteBefore.y, `offset ${dx.toFixed(1)},${dy.toFixed(1)}`)
+await page.locator('.pins li').first().hover()
+await page.locator('.pins li .unpin').first().click()
+check('unpin removes the row and keeps the note on the canvas', (await count(page, '.pins li')) === 2 && (await count(page, `[data-item="${pinnedNew.id}"]`)) === 1)
+
+// 10. backgrounds
+for (const bg of ['dark', 'white', 'paper']) {
+  await page.locator(`.toolbar button[aria-label$="background"] .swatch[data-bg="${bg}"]`).click()
+  const ok = (await page.locator('.pb').getAttribute('data-bg')) === bg && (await lastBoard(page)).background === bg
+  check(`background switches to ${bg} and is saved`, ok)
+}
+
+// 11. worktree picker + open + PR link
+await page.locator('.toolbar button', { hasText: 'Worktree' }).click()
+await page.waitForSelector('.popover .row')
+check('worktree picker lists the worktrees the worker returns', (await count(page, '.popover .row')) === 2)
+await page.locator('.popover .row').first().click()
+saved = await lastBoard(page)
+const real = saved.items.find((i) => i.worktree?.source === 'orca')
+check('picking a worktree adds a linked card', real?.worktree.workspaceId === 'demo-ws-1')
+await page.locator('.selbar button', { hasText: 'Open' }).click()
+await page.waitForTimeout(30)
+check('Open asks the worker to show that workspace', (await page.evaluate(() => window.__requests)).some((r) => r.name === 'worktree.open' && r.input.workspaceId === 'demo-ws-1'))
+await page.locator('.selbar button', { hasText: 'Add PR' }).click()
+await page.locator('.popover input').fill('https://github.com/acme/shop/issues/9'); await page.keyboard.press('Enter')
+check('a non-PR URL is refused', (await page.locator('.popover input[aria-invalid="true"]').count()) === 1)
+await page.locator('.popover input').fill('https://github.com/acme/shop/pull/24'); await page.keyboard.press('Enter')
+await page.locator(`[data-item="${real.id}"] .pr`).click()
+await page.waitForTimeout(30)
+check('a saved PR link shows on the card and opens through Orca', (await page.evaluate(() => window.__requests)).some((r) => r.name === 'openExternal' && r.input.endsWith('/pull/24')))
+
+// 12. export copy
+await page.locator('.toolbar button', { hasText: 'Export' }).click()
+await page.waitForTimeout(30)
+const exported = await page.evaluate(() => window.__saved[0])
+check('Export offers a .worktree-board.json without machine-local workspace ids',
+  exported?.suggestedName === 'example-board.worktree-board.json' && !exported.data.includes('demo-ws-1') && exported.data.includes('/pull/24'))
+
+// 13. reopen saved file = persisted
+custom = await page.evaluate(() => window.__changes.at(-1))
+const finalBoard = JSON.parse(custom)
+await page.close()
+page = await open('board=custom')
+check('reopening the saved file restores cards, notes, lines, pins and background',
+  (await count(page, '[data-item]')) === finalBoard.items.length && (await count(page, 'path.hit')) === finalBoard.edges.length &&
+  (await count(page, '.pins li')) === finalBoard.pins.length && (await page.locator('.pb').getAttribute('data-bg')) === finalBoard.background)
+await page.close()
+
+// 14. recipient of an exported copy
+custom = exported.data
+page = await open('board=custom')
+check('an exported copy opens elsewhere with the card marked "Needs rebind"', (await count(page, '.badge.missing')) === 1 && (await count(page, '.note')) === 3)
+await page.close()
+
+// 15. no worker access
+page = await open('board=empty&noworker=1')
+check('empty board shows its hint', await page.locator('.empty').isVisible())
+await page.locator('.toolbar button', { hasText: 'Worktree' }).click()
+await page.waitForSelector('.popover p')
+check('without worker access the picker explains it and offers a manual card', (await page.locator('.popover').innerText()).includes('by hand'))
+await page.close()
+
+// screenshots for the README: example board, note selected, three backgrounds
+for (const bg of ['paper', 'dark', 'white']) {
+  custom = boards.example.replace('"background": "paper"', `"background": "${bg}"`)
+  page = await open('board=custom')
+  const nn = await center(page, '[data-item="note-1"]')
+  await page.mouse.click(nn.x, nn.y)
+  await page.mouse.move(10, 400)
+  await page.screenshot({ path: `${shots}/preview-${bg}.png` })
+  await page.close()
+}
+check('no page errors', errors.length === 0, errors.join(' | '))
+await browser.close(); server.close()
+const failed = results.filter((r) => !r.ok).length
+console.log(`${results.length - failed}/${results.length} checks passed`)
+process.exit(failed ? 1 : 0)

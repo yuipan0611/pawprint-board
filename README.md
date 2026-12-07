@@ -1,10 +1,14 @@
 # Pawprint Board
 
-A local-first worktree canvas for Orca, with sticky notes, dependency arrows, and an experimental cat-paw design for Git history.
+A local-first worktree canvas for Orca: worktree cards, sticky notes, blocking lines and pinned notes on one zoomable board.
 
-Keep worktrees, notes, and blockers in one place. Save a board locally while you work, then share a copy when it is ready.
+Keep worktrees, notes and blockers in one place. The board is a plain `.worktree-board.json` file: it saves with your workspace, works offline, and can be shared as a file.
 
-**Development preview.** This repository currently contains the Orca editor entry point, a board model, a working file-session scaffold, and the design documents. The editor currently displays the board as JSON. The interactive canvas is in development.
+**Development preview.** The canvas editor works and is covered by automated and headless browser checks. It has not yet been tested inside the Orca desktop app; see [Verification](#verification).
+
+![Pawprint Board example board on warm paper, with a pinned note selected and its four link arrows showing](docs/screenshots/headless-preview-paper.png)
+
+*Headless Chromium preview of the shipped example board, run with a stand-in Orca host ([tools/preview](tools/preview/README.md)). Not captured inside Orca. The cards are example data.*
 
 ## Install the development preview
 
@@ -14,7 +18,80 @@ Requires Orca Desktop 1.4.248 or later.
 orca plugin install yuipan0611/pawprint-board@main
 ```
 
-Review the access shown by Orca and follow its approval instructions. Once enabled, create a **Pawprint Board** file in Orca or open a copy of `fixtures/empty.worktree-board.json`.
+Orca shows the access the plugin asks for before anything runs:
+
+| Access | Why |
+| --- | --- |
+| Custom editor for `.worktree-board.json` | Draws the board. It sees only the board file it opens. |
+| A plugin worker with **workspace read** | Lists your Git worktrees for the worktree picker (`workspace.list`). |
+| **Workspace write** | Shows a worktree when you press **Open** on its card (`workspace.open`). |
+
+Orca's workspace-write permission also covers renaming workspaces, hiding projects and running built-in commands. Pawprint Board calls only `workspace.list` and `workspace.open` ([worker/main.ts](worker/main.ts)). Orca has no narrower permission for opening a worktree. If you decline, the board still works: add cards by hand and use the example cards.
+
+## Try it
+
+1. Open the **+** menu in Orca's tab bar (or the command palette) and choose **Pawprint Board (example)**. The board opens with two example worktree cards, a pinned note and two lines.
+2. Click the yellow note. Four arrows appear around it. Drag the bottom arrow onto a card. The target highlights and the line snaps to it. Release to create a **blocks** line.
+3. Drag a card. Its lines follow.
+4. Double-click empty canvas, type a note and press **Esc**. The note is saved in the file.
+5. Click a row under **Pinned notes** to jump back to that note.
+6. Switch the background between white, warm paper and dark in the toolbar.
+7. Save the tab with ⌘S, close it, and reopen the file. Everything is still there.
+
+Choose **Pawprint Board** in the **+** menu for an empty board.
+
+## Using the board
+
+| To | Do this |
+| --- | --- |
+| Pan | Drag empty canvas, or scroll |
+| Zoom | Pinch, ⌘/Ctrl + scroll, **−**/**+** (or the `-` and `=` keys); **Fit** or `0` to fit everything |
+| Add a note | Double-click empty canvas, or **Note** in the toolbar |
+| Add a pinned note | **Note + pin** |
+| Edit a note | Double-click it, or select it and press Enter. **Esc** or clicking away saves; a note left empty is discarded |
+| Pin or unpin | The pin on the note, **Pin**/**Unpin** above a selected note, or **×** in the pinned list. Pinning never moves the note |
+| Link two items | Select one, drag one of its four arrows onto another. Drop on empty canvas or press **Esc** to cancel |
+| Change a line | Click it or its label: **Blocks** (solid, "the start waits on the end") or **Reference** (dashed) |
+| Delete | Select and press ⌫, or **Delete** above the selection |
+| Undo / redo | ⌘Z / ⇧⌘Z |
+
+### Worktree cards
+
+**Worktree** in the toolbar lists the Git worktrees Orca knows (needs the workspace access above). Pick one to add a card with its name, branch and project. **Open** on a selected card shows that worktree in Orca.
+
+Without that access, add a card by hand with a name and branch. It is marked **Not linked**. Example cards are marked **Example**. **Rebind** points any card at one of your worktrees and keeps its lines and PR link.
+
+### Pull request links
+
+Select a card, choose **Add PR**, and paste an existing GitHub pull request URL (`https://github.com/owner/repo/pull/123`). The card shows **PR #123**. Clicking it opens the link through Orca, which asks before opening a new site. Nothing is fetched from GitHub.
+
+### Saving and sharing
+
+The board file is the board. Orca saves it like any other file, so you can commit it to a shared repository, and an agent or a `git pull` that changes it while you edit is merged by item.
+
+**Export…** saves a copy through Orca's save dialog. The copy keeps every card, note, line, pin, PR link and the background. It leaves out Orca workspace ids, which only mean something on your machine. Whoever opens the copy sees those cards marked **Needs rebind** and can rebind them to their own worktrees. The same applies when someone opens your board file on another machine. There is no cloud sync.
+
+Board files are versioned (`"format": "pawprint-board", "version": 1`). A file from a newer version opens with a warning.
+
+## Verification
+
+| What | How | Result |
+| --- | --- | --- |
+| Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
+| Board model, geometry, worker, document sync | `orca plugin test .`: 26 tests (parse/serialize, persistence through Orca's mock editor host, merge with an outside write, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening) | Pass |
+| Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 29 checks | Pass |
+| Inside the Orca desktop app | `orca plugin dev load` / `orca plugin shot --editor` | **Not run yet.** Loading needs the owner's approval of the plugin's access |
+
+Not yet verified inside Orca: the approval prompt, real `workspace.list`/`workspace.open` results, the save dialog, ⌘S and reopening in a real tab, and pointer feel in Orca's frame.
+
+<details>
+<summary>More preview captures (headless Chromium, stand-in host, example data)</summary>
+
+![Dragging a link from a note onto a worktree card, with the target highlighted](docs/screenshots/headless-preview-connect.png)
+
+![The example board on the dark background](docs/screenshots/headless-preview-dark.png)
+
+</details>
 
 ## Develop locally
 
@@ -24,13 +101,28 @@ orca plugin test .
 orca plugin dev watch .
 ```
 
-Orca loads the TypeScript editor directly.
+Orca loads the TypeScript editor and worker directly; there is no build step or package install.
 
-## Design preview
+| Path | What it is |
+| --- | --- |
+| `editor/model.ts` | Board format and every edit, as pure functions |
+| `editor/geometry.ts` | Camera, link arrows, snapping and line paths |
+| `editor/app.ts`, `editor/styles.ts` | The canvas UI |
+| `editor/sync.ts` | Document session with Orca, merging by item id |
+| `worker/main.ts` | Lists and opens worktrees; nothing else |
+| `fixtures/` | Empty and example board templates |
+
+## Not in this preview
+
+- The cat-paw Git history view ([design notes](docs/design/pawprint-board/README.md)) is the next increment.
+- No GitHub or CI sync for PRs, no cloud sync, no multi-user editing.
+- Note resizing and multi-select.
+
+## Design concept
 
 ![Concept: linking a pinned note to a worktree](docs/design/pawprint-board/worktree-board-connect-and-pin.png)
 
-The concept shows a selected note, its four connection handles, and the pinned notes list. See [design notes and cat-paw studies](docs/design/pawprint-board/README.md) for the visual direction.
+*Illustrative concept image, not a screenshot.* See [design notes and cat-paw studies](docs/design/pawprint-board/README.md).
 
 ## Project documentation
 

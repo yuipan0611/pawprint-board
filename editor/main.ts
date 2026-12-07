@@ -1,19 +1,9 @@
+import { mountBoard } from './app'
+import { parseBoardWithWarning } from './model'
 import { start } from './sync'
 
-// Your editor's view. A library (a canvas, a diagram kit) goes here instead of the textarea:
-// copy its ESM build into the plugin and import it by a relative path.
-const text = document.createElement('textarea')
-text.spellcheck = false
-text.style.cssText =
-  'box-sizing:border-box;width:100%;height:100vh;margin:0;padding:12px;border:0;resize:none;' +
-  'font:13px ui-monospace,monospace;color:var(--orca-foreground);background:var(--orca-background)'
-document.body.style.margin = '0'
-document.body.append(text)
-
+const root = document.getElementById('root') ?? document.body
 const doc = await start()
-text.value = doc.value
-text.readOnly = doc.readOnly
-doc.onReplace((value) => {
-  text.value = value
-})
-text.addEventListener('input', () => doc.change(text.value))
+const first = await orca.document?.get()
+const warning = first?.content.kind === 'text' ? parseBoardWithWarning(first.content.text).warning : undefined
+mountBoard(root, doc, warning ?? (doc.readOnly ? 'This board is read-only here.' : undefined))

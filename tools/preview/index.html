@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Pawprint Board preview</title></head>
+<body><div id="root"></div>
+<script>
+// Stand-in for Orca's frame API: the document session, the worker bridge and the save dialog.
+const params = new URLSearchParams(location.search)
+const text = window.__BOARD_TEXT__
+window.__changes = []; window.__saved = []; window.__requests = []
+const worktrees = [
+  { id: 'demo-ws-1', name: 'checkout-redesign', branch: 'feat/checkout-redesign', project: 'demo-shop', hostId: 'local' },
+  { id: 'demo-ws-2', name: 'api-rate-limits', branch: 'fix/api-rate-limits', project: 'demo-shop', hostId: 'local' }
+]
+window.orca = {
+  document: {
+    async get() { return { version: 1, readOnly: false, content: { kind: 'text', text } } },
+    async session(opts) {
+      let value = opts.decode({ kind: 'text', text })
+      return {
+        get value() { return value }, readOnly: params.get('ro') === '1',
+        change(next) { value = next; window.__changes.push(opts.encode(next).text) },
+        onReplace() { return { dispose() {} } }, async flush() {}, dispose() {}
+      }
+    }
+  },
+  plugin: {
+    async request(name, input) {
+      window.__requests.push({ name, input })
+      if (params.get('noworker') === '1') throw Object.assign(new Error('x'), { code: 'unavailable' })
+      if (name === 'worktrees.list') return { worktrees, truncated: false }
+      if (name === 'worktree.open') return { opened: true }
+    }
+  },
+  shell: { async openExternal(url) { window.__requests.push({ name: 'openExternal', input: url }); return { opened: true } } },
+  files: { async saveAs(o) { window.__saved.push(o); return { status: 'saved' } } }
+}
+</script>
+<script type="module" src="editor/main.js"></script>
+</body></html>

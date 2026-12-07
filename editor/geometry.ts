@@ -2,7 +2,7 @@
 // canvas-chrome-metrics.ts and connector-gesture-controller.ts so controls keep the same size
 // on screen at any zoom.
 
-import type { Item, Side } from './model'
+import type { Board, Edge, Item, Side } from './model'
 
 export type Point = { x: number; y: number }
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -118,4 +118,65 @@ export function boundsOf(items: readonly Rect[]): Rect | undefined {
   const maxX = Math.max(...items.map((r) => r.x + r.w))
   const maxY = Math.max(...items.map((r) => r.y + r.h))
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+}
+
+/** Screen = world * zoom + (x, y). `x`/`y` are in screen pixels. */
+export type Camera = { x: number; y: number; zoom: number }
+
+export function screenToWorld(camera: Camera, point: Point): Point {
+  return { x: (point.x - camera.x) / camera.zoom, y: (point.y - camera.y) / camera.zoom }
+}
+
+export function worldToScreen(camera: Camera, point: Point): Point {
+  return { x: point.x * camera.zoom + camera.x, y: point.y * camera.zoom + camera.y }
+}
+
+/** Zooms so the world point under `screenPoint` stays under it. */
+export function zoomAt(camera: Camera, screenPoint: Point, nextZoom: number): Camera {
+  const zoom = clampZoom(nextZoom)
+  const world = screenToWorld(camera, screenPoint)
+  return { zoom, x: screenPoint.x - world.x * zoom, y: screenPoint.y - world.y * zoom }
+}
+
+/** Camera that puts the centre of `rect` at the centre of a `viewport`-sized view. */
+export function centerOn(rect: Rect, viewport: { w: number; h: number }, zoom: number): Camera {
+  const z = clampZoom(zoom)
+  return {
+    zoom: z,
+    x: viewport.w / 2 - (rect.x + rect.w / 2) * z,
+    y: viewport.h / 2 - (rect.y + rect.h / 2) * z
+  }
+}
+
+/** Camera that fits every item with `padding` screen pixels, never zooming in past 1. */
+export function fitCamera(items: readonly Rect[], viewport: { w: number; h: number }, padding = 64): Camera {
+  const bounds = boundsOf(items)
+  if (!bounds) return { x: viewport.w / 2, y: viewport.h / 2, zoom: 1 }
+  const zoom = clampZoom(
+    Math.min(
+      1,
+      (viewport.w - padding * 2) / Math.max(bounds.w, 1),
+      (viewport.h - padding * 2) / Math.max(bounds.h, 1)
+    )
+  )
+  return centerOn(bounds, viewport, zoom)
+}
+
+/** Where an edge starts and ends, read from the items' current frames. */
+export function edgeEndpoints(board: Board, edge: Edge): { from: Point; to: Point } | undefined {
+  const from = board.items.find((item) => item.id === edge.from)
+  const to = board.items.find((item) => item.id === edge.to)
+  if (!from || !to) return undefined
+  return { from: sideAnchor(from, edge.fromSide), to: sideAnchor(to, edge.toSide) }
+}
+
+/** The topmost item under a world point, if any. */
+export function itemAt(items: readonly Item[], point: Point): Item | undefined {
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i]
+    if (point.x >= item.x && point.x <= item.x + item.w && point.y >= item.y && point.y <= item.y + item.h) {
+      return item
+    }
+  }
+  return undefined
 }
