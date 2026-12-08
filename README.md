@@ -4,7 +4,7 @@ A local-first worktree canvas for Orca: worktree cards, sticky notes, blocking l
 
 Keep worktrees, notes and blockers in one place. The board is a plain `.worktree-board.json` file: it saves with your workspace, works offline, and can be shared as a file.
 
-**Development preview.** The canvas editor works and is covered by automated and headless browser checks. It has not yet been tested inside the Orca desktop app; see [Verification](#verification).
+**Development preview.** The canvas editor works and is covered by automated and headless browser checks. Editing a board while an agent writes it has been tested inside the Orca desktop app (1.4.299); see [Verification](#verification).
 
 ![Design concept showing cat-paw Git branches, two worktrees, a selected sticky note with four arrows, and a pinned-notes sidebar](docs/design/pawprint-board/combined-canvas-concept.png)
 
@@ -106,7 +106,8 @@ node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 | Board model, geometry, worker, document sync | `orca plugin test .`: 39 tests (parse/serialize, persistence through Orca's mock editor host, field-level merge with an outside write, text conflicts, undo that keeps outside edits, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening) | Pass |
 | Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 39 checks | Pass |
 | CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, allow list and symlinks). `orca plugin test .` also runs these 18 | Pass (Linux, Node 22; macOS, Orca 1.4.299, Node 24) |
-| Inside the Orca desktop app | `orca plugin dev load` / `orca plugin shot --editor` | **Not run yet.** Loading needs the owner's approval of the plugin's access |
+| Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
+| Installed plugin with its MCP server | `orca plugin install`, an agent in Orca calling PawMCP | **Not run yet** |
 
 Not yet verified inside Orca: the approval prompt, real `workspace.list`/`workspace.open` results, the save dialog, ⌘S and reopening in a real tab, and pointer feel in Orca's frame.
 
