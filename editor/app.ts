@@ -156,6 +156,19 @@ export function mountBoard(
   }
 
   doc.onReplace((value) => {
+    // Orca saves within about a second, so a draft being typed is often already on disk. An
+    // outside write that then replaces the note's text merges with no conflict, while the open
+    // textarea still holds the draft and the next key press would write it back over the
+    // outside text. Treat that as a conflict too: close the editor and offer both versions.
+    const draft = editing ? board.items.find((item) => item.id === editing?.id) : undefined
+    const incoming = draft ? value.items.find((item) => item.id === draft.id) : undefined
+    if (draft && incoming && (incoming.text ?? '') !== (draft.text ?? '')) {
+      conflicts = [
+        ...conflicts.filter((conflict) => conflict.id !== draft.id),
+        { id: draft.id, base: draft.text ?? '', outside: incoming.text ?? '', mine: draft.text ?? '' }
+      ]
+      editing = null
+    }
     board = value
     if (selection && !exists(selection)) selection = null
     if (editing && !board.items.some((item) => item.id === editing?.id)) editing = null

@@ -24,6 +24,8 @@ window.orca = {
         handlers.forEach((handler) => handler(value))
       }
       window.__fileText = () => opts.encode(base).text
+      // Orca saves edits within about a second; this writes the open board to the file now.
+      window.__save = () => { base = value }
       return {
         get value() { return value }, readOnly: params.get('ro') === '1',
         change(next) { value = next; window.__changes.push(opts.encode(next).text) },

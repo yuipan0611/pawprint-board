@@ -245,6 +245,40 @@ check('"Use my draft" restores the draft as a normal edit and closes the panel',
 await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
 await page.waitForTimeout(100)
 check('undoing "Use my draft" brings back the agent text', (await lastBoard(page)).items.find((item) => item.id === 'note-1').text === 'agent-version')
+
+// What happened in Orca: the draft is already saved when the agent replaces the text.
+const n1c = await center(page, '.item[data-item="note-1"]')
+await page.mouse.dblclick(n1c.x, n1c.y)
+await page.waitForSelector('[data-item="note-1"] textarea')
+await page.keyboard.press('End')
+await page.keyboard.type(' saved-draft')
+await page.evaluate(() => window.__save())
+const savedFile = JSON.parse(await page.evaluate(() => window.__fileText()))
+savedFile.items.find((item) => item.id === 'note-1').text = 'agent-after-save'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(savedFile))
+await page.waitForSelector('.conflict')
+check('an outside rewrite of a note whose draft was already saved opens the conflict panel',
+  (await page.locator('.conflict').innerText()).includes('agent-after-save') && (await count(page, '[data-item="note-1"] textarea')) === 0)
+const changesBefore = await page.evaluate(() => window.__changes.length)
+await page.keyboard.type(' stray')
+check('typing after that cannot overwrite the outside text',
+  !(await page.evaluate((from) => window.__changes.slice(from).some((text) => text.includes('stray')), changesBefore))
+  && (await page.locator('.item[data-item="note-1"] .text').innerText()) === 'agent-after-save')
+await page.close()
+
+// Dragging a note over the pinned-notes sidebar still ends as one saved, undoable move.
+page = await open()
+const n1d = await center(page, '.item[data-item="note-1"]')
+const side = await page.locator('.sidebar').boundingBox()
+await page.mouse.move(n1d.x, n1d.y)
+await page.mouse.down()
+await page.mouse.move(side.x + 40, n1d.y + 40, { steps: 8 })
+await page.mouse.up()
+await page.waitForTimeout(100)
+const draggedOver = (await lastBoard(page))?.items.find((item) => item.id === 'note-1')
+check('a drag that ends over the sidebar is saved and can be undone',
+  draggedOver && draggedOver.x !== JSON.parse(boards.example).items.find((item) => item.id === 'note-1').x
+  && !(await page.locator('.zoombar button[title="Undo (⌘Z)"]').isDisabled()))
 await page.close()
 
 // screenshots for the README: example board, note selected, three backgrounds
