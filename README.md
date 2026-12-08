@@ -79,7 +79,7 @@ Board files are versioned (`"format": "pawprint-board", "version": 1`). A file f
 
 ## Memos from the command line and MCP (preview)
 
-Agents can add and update memos on a board file without opening Orca. Both front ends follow the [memo operation contract](docs/specs/pawprint-memo-operations.md) and share one write layer, so a board file is never half-written. Use them only while that board is **not open in Orca**; editing an open board at the same time is still being verified.
+Agents can add and update memos on a board file without opening Orca. Both front ends follow the [memo operation contract](docs/specs/pawprint-memo-operations.md) and share one write layer, so a board file is never half-written. A board open in Orca picks up their writes and merges them with your edits; see [Saving and sharing](#saving-and-sharing) and the [desktop test record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md).
 
 Requires Node 22.18 or later (it runs the TypeScript sources directly).
 
