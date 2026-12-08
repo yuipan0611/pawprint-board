@@ -1,6 +1,6 @@
 # Pawprint Board 產品規格
 
-更新日期 2026-12-08。產品方向已確認，功能以實作及驗收結果為準。
+更新日期 2026-12-09。產品方向已確認，功能以實作及驗收結果為準。
 
 ## 使用情境
 
@@ -31,9 +31,10 @@
 | PR 入口 | 已實作：只接受既有 GitHub PR 網址，不連網抓取 | 單元測試＋無頭瀏覽器 |
 | 本機保存 | 已實作：畫布檔即資料，外部寫入依 id 合併 | `mockEditorHost` 測試 |
 | 檔案分享 | 已實作：匯出副本不含工作區 id，收件者看到「Needs rebind」並可重新綁定 | 單元測試＋無頭瀏覽器 |
-| Orca 桌面實機 | 未執行 | 載入需擁有者核准外掛權限 |
+| Git 歷史（貓掌） | 已實作：worker 以 `project.list` 找本機 Git 專案，用唯讀 `git log --branches --topo-order` 分頁讀取，不回傳路徑；編輯器左側面板畫貓掌路徑、毛色與花紋，點掌高亮並顯示最新提交 | worker 測試（真實暫存 repo）＋版面單元測試（10 筆延伸到 100 筆不變）＋無頭瀏覽器（生成的示範 repo） |
+| Orca 桌面實機 | 編輯與外部寫入已於 Orca 1.4.299 實測；Git 歷史面板尚未在 Orca 內執行 | 見 [D02／D08 紀錄](../discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md) |
 
-`workspace:write` 是 Orca 能開啟工作區的最小權限，但範圍也包含改名、隱藏專案等；程式只呼叫 `workspace.list` 與 `workspace.open`。
+`workspace:write` 是 Orca 能開啟工作區的最小權限，但範圍也包含改名、隱藏專案等；程式只呼叫 `workspace.list`、`project.list` 與 `workspace.open`，另外只執行 `git log`。
 
 ## 視覺方向
 
@@ -41,4 +42,4 @@
 
 ## 後續評估
 
-Git 歷史可從本機資料取得，貓掌試稿是這層的視覺方向。貓臂採直線與色鉛筆式勾線，顏色和花紋區分分支，點掌顯示最新提交。多人即時協作依市場回饋重新評估。PR／CI 的遠端同步、代理交接與 VS Code 版各有獨立的整合驗收。[貓掌設計](../design/pawprint-board/README.md) · [保存決策](../discussions/2026-12-08-storage-and-sharing.md)
+Git 歷史已依貓掌設計實作第一版（見上表）。待評估：遠端分支、擁擠時簡化花紋、提交詳情。多人即時協作依市場回饋重新評估。PR／CI 的遠端同步、代理交接與 VS Code 版各有獨立的整合驗收。[貓掌設計](../design/pawprint-board/README.md) · [保存決策](../discussions/2026-12-08-storage-and-sharing.md)
