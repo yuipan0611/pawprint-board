@@ -77,6 +77,27 @@ The board file is the board. Orca saves it like any other file, so you can commi
 
 Board files are versioned (`"format": "pawprint-board", "version": 1`). A file from a newer version opens with a warning.
 
+## Memos from the command line and MCP (preview)
+
+Agents can add and update memos on a board file without opening Orca. Both front ends follow the [memo operation contract](docs/specs/pawprint-memo-operations.md) and share one write layer, so a board file is never half-written. Use them only while that board is **not open in Orca**; editing an open board at the same time is still being verified.
+
+Requires Node 22.18 or later (it runs the TypeScript sources directly).
+
+```sh
+node cli/pawprint.ts search   --board plan.worktree-board.json --query 'handoff' --json
+node cli/pawprint.ts append   --board plan.worktree-board.json --id note-1 --text 'API tests passed' --json
+node cli/pawprint.ts set-text --board plan.worktree-board.json --id note-1 --text 'new text' --expect-version <textVersion> --json
+node cli/pawprint.ts add      --board plan.worktree-board.json --text 'Deploy checklist' --pin --json
+node cli/pawprint.ts pin      --board plan.worktree-board.json --id note-1 --off --json
+```
+
+PawMCP is a local stdio MCP server with the same five operations (`memo_search`, `memo_add`, `memo_append`, `memo_set_text`, `memo_pin`) plus `boards_list`. It writes only the boards you list when you start it:
+
+```sh
+node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
+# or: node cli/pawmcp.ts --config ~/.config/pawprint/pawmcp.json   with {"boards": ["/abs/path/plan.worktree-board.json"]}
+```
+
 ## Verification
 
 | What | How | Result |
@@ -84,6 +105,7 @@ Board files are versioned (`"format": "pawprint-board", "version": 1`). A file f
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
 | Board model, geometry, worker, document sync | `orca plugin test .`: 26 tests (parse/serialize, persistence through Orca's mock editor host, merge with an outside write, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening) | Pass |
 | Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 29 checks | Pass |
+| CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, allow list and symlinks) | Pass (Linux, Node 22) |
 | Inside the Orca desktop app | `orca plugin dev load` / `orca plugin shot --editor` | **Not run yet.** Loading needs the owner's approval of the plugin's access |
 
 Not yet verified inside Orca: the approval prompt, real `workspace.list`/`workspace.open` results, the save dialog, ⌘S and reopening in a real tab, and pointer feel in Orca's frame.
@@ -114,6 +136,8 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 | `editor/app.ts`, `editor/styles.ts` | The canvas UI |
 | `editor/sync.ts` | Document session with Orca, merging by item id |
 | `worker/main.ts` | Lists and opens worktrees; nothing else |
+| `cli/` | `pawprint` CLI, PawMCP stdio server, and their shared board write layer |
+| `test/` | Node tests for the CLI and PawMCP (`node --test test/*.test.ts`) |
 | `fixtures/` | Empty and example board templates |
 
 ## Not in this preview
