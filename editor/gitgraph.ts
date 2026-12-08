@@ -43,8 +43,11 @@ export const COATS: readonly Coat[] = [
   { id: 'calico', name: 'Calico', base: '#EFE4D1', marks: ['#C68E62', '#6B6466'], pads: '#D59B98', paw: '#EFE4D1' }
 ]
 
-/** Coats that read alike side by side: white/tuxedo paws, gray tabby/black and black/tuxedo arms. */
-const SIMILAR: readonly (readonly [number, number])[] = [[3, 4], [1, 2], [2, 4]]
+/**
+ * Coats that read alike side by side: white/tuxedo paws, white/calico arms and paws (a short calico
+ * arm may show no patch), gray tabby/black and black/tuxedo arms.
+ */
+const SIMILAR: readonly (readonly [number, number])[] = [[3, 4], [3, 5], [1, 2], [2, 4]]
 
 export function coatsClash(a: number, b: number): boolean {
   return a === b || SIMILAR.some(([x, y]) => (a === x && b === y) || (a === y && b === x))

@@ -170,6 +170,24 @@ test('neighbouring paths never share or nearly share a coat, and coats are reuse
   }
 })
 
+test('a short branch beside a white arm is not given a cream coat', () => {
+  // The shape first seen in Orca: a long white line with a one-commit branch forking off below it.
+  // Both branch names hash to white, and a calico arm one commit long showed no patch.
+  const repo = '440770a2-6734-4083-a959-daa17784eaaf'
+  const commits = [
+    c(h(5), [h(4)], ['HEAD', 'refs/heads/codex/pawprint-cat-graph']),
+    c(h(4), [h(2)]),
+    c(h(3), [h(2)], ['refs/heads/codex/pawprint-claude-jump']),
+    c(h(2), [h(1)], ['refs/heads/main']),
+    c(h(1), [])
+  ]
+  const layout = layoutGraph(commits, { repo })
+  const [line, short] = layout.paths
+  assert.equal(COATS[line.coat].id, 'white')
+  assert.equal(short.col, line.col + 1)
+  assert.ok(!['white', 'tuxedo', 'calico'].includes(COATS[short.coat].id), COATS[short.coat].id)
+})
+
 test('a remembered coat wins over the usual choice', () => {
   const commits = [c(h(2), [h(1)], ['refs/heads/main']), c(h(1), [])]
   const coats = new Map([['r\u0000refs/heads/main', 5]])
