@@ -140,3 +140,90 @@ test('an exported copy drops machine-local workspace ids and keeps everything el
   assert.equal(M.worktreeStatus(exported.items[0], new Set(['ws-a'])), 'missing', 'recipient must rebind')
   assert.equal(board.items[0].worktree?.workspaceId, 'ws-a', 'the open board keeps its binding')
 })
+
+// ---- D03: memos written by an agent and by the editor at the same time ------------------------
+
+test('new notes get collision-resistant ids and old ids are kept', () => {
+  const board = M.parseBoard(example)
+  const a = M.addNote(board, { x: 0, y: 0 }, { text: 'a' })
+  const b = M.addNote(board, { x: 0, y: 0 }, { text: 'b' })
+  assert.match(a.id, /^note-[0-9a-z]{10}$/)
+  assert.notEqual(a.id, b.id)
+  assert.ok(a.board.items.some((item) => item.id === 'note-1'), 'the old note-1 id is untouched')
+  let call = 0
+  const seeded = M.newNoteId(['note-aaaaaaaaaa'], (bytes) => bytes.fill(call++ === 0 ? 10 : 11))
+  assert.equal(seeded, 'note-bbbbbbbbbb', 'a taken id is never reused')
+})
+
+test('merge keeps a move on one side and a text change on the other for the same note', () => {
+  const base = M.parseBoard(example)
+  const outside = M.setText(base, 'note-1', 'hi\nAPI tests passed')
+  const mine = M.moveItem(base, 'note-1', 900, 900)
+  const { board, conflicts } = M.mergeBoardsDetailed(base, outside, mine)
+  const note = board.items.find((item) => item.id === 'note-1')
+  assert.equal(note?.text, 'hi\nAPI tests passed')
+  assert.deepEqual([note?.x, note?.y], [900, 900])
+  assert.equal(conflicts.length, 0)
+})
+
+test('merge keeps both notes when both sides add one', () => {
+  const base = M.parseBoard(example)
+  const outside = M.addNote(base, { x: 0, y: 0 }, { text: 'from agent' }).board
+  const mine = M.addNote(base, { x: 0, y: 0 }, { text: 'from me' }).board
+  const texts = M.mergeBoards(base, outside, mine).items.map((item) => item.text)
+  assert.ok(texts.includes('from agent'))
+  assert.ok(texts.includes('from me'))
+})
+
+test('merge keeps both notes when both sides created the same old-style id', () => {
+  const base = M.emptyBoard()
+  const make = (text: string) =>
+    M.parseBoard(JSON.stringify({ ...base, items: [{ id: 'note-1', kind: 'note', x: 0, y: 0, w: 200, h: 140, text, color: 'yellow' }], pins: ['note-1'] }))
+  const merged = M.mergeBoards(base, make('outside'), make('mine'))
+  assert.deepEqual(merged.items.map((item) => item.text).sort(), ['mine', 'outside'])
+  assert.equal(merged.pins.length, 2, 'each copy keeps its pin')
+})
+
+test('merge keeps pins of different notes made on both sides, and unpins on either side', () => {
+  let base = M.parseBoard(example)
+  const extra = M.addNote(base, { x: 0, y: 300 }, { text: 'second' })
+  base = extra.board
+  const outside = M.togglePin(base, extra.id)
+  const mine = M.togglePin(M.addNote(base, { x: 0, y: 600 }, { text: 'third', pin: true }).board, 'note-1')
+  const merged = M.mergeBoards(base, outside, mine)
+  assert.ok(merged.pins.includes(extra.id), 'outside pin kept')
+  assert.equal(merged.pins.length, 2, 'mine pin kept, note-1 unpinned by mine')
+  assert.ok(!merged.pins.includes('note-1'))
+})
+
+test('the same text changed differently on both sides keeps outside and reports both versions', () => {
+  const base = M.parseBoard(example)
+  const outside = M.setText(base, 'note-1', 'agent-version')
+  const mine = M.setText(base, 'note-1', 'human-draft')
+  const { board, conflicts } = M.mergeBoardsDetailed(base, outside, mine)
+  assert.equal(board.items.find((item) => item.id === 'note-1')?.text, 'agent-version')
+  assert.deepEqual(conflicts, [{ id: 'note-1', base: 'hi', outside: 'agent-version', mine: 'human-draft' }])
+})
+
+test('a change wins over a deletion so reported work is not lost', () => {
+  const base = M.parseBoard(example)
+  const outside = M.setText(base, 'note-1', 'agent appended')
+  const mine = M.removeItem(base, 'note-1')
+  const merged = M.mergeBoards(base, outside, mine)
+  assert.equal(merged.items.find((item) => item.id === 'note-1')?.text, 'agent appended')
+  const untouched = M.mergeBoards(base, base, mine)
+  assert.ok(!untouched.items.some((item) => item.id === 'note-1'), 'a plain deletion still sticks')
+})
+
+test('the v1 example fixture still merges with its old ids, lines and pins', async () => {
+  // @ts-ignore -- Node builtin; the plugin typings carry no Node types
+  const { readFile } = await import('node:fs/promises')
+  const text = await readFile(new URL('../fixtures/example.worktree-board.json', import.meta.url), 'utf8')
+  const base = M.parseBoard(text)
+  const outside = M.setText(base, 'note-1', `${base.items.find((item) => item.id === 'note-1')?.text}\nAPI tests passed`)
+  const mine = M.moveItem(base, 'wt-1', 0, 0)
+  const merged = M.mergeBoards(base, outside, mine)
+  assert.deepEqual(merged.edges, base.edges)
+  assert.deepEqual(merged.pins, ['note-1'])
+  assert.match(merged.items.find((item) => item.id === 'note-1')?.text ?? '', /API tests passed$/)
+})
