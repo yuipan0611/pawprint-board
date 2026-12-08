@@ -184,7 +184,9 @@ export function newNoteId(taken: Iterable<string>, random: (bytes: Uint8Array) =
 }
 
 function fillRandom(bytes: Uint8Array): Uint8Array {
-  return globalThis.crypto.getRandomValues(bytes)
+  const fresh = new Uint8Array(bytes.length)
+  globalThis.crypto.getRandomValues(fresh)
+  return fresh
 }
 
 /** Adds a note centred on `center`. `pin: true` is the explicit "create and pin" choice. */
