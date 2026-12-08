@@ -32,7 +32,7 @@
 | 本機保存 | 已實作：畫布檔即資料，外部寫入依 id 合併 | `mockEditorHost` 測試 |
 | 檔案分享 | 已實作：匯出副本不含工作區 id，收件者看到「Needs rebind」並可重新綁定 | 單元測試＋無頭瀏覽器 |
 | Git 歷史（貓掌） | 已實作：worker 以 `project.list` 找本機 Git 專案，用唯讀 `git log --branches --topo-order` 分頁讀取，不回傳路徑；編輯器左側面板畫貓掌路徑、毛色與花紋，點掌高亮並顯示最新提交 | worker 測試（真實暫存 repo）＋版面單元測試（10 筆延伸到 100 筆不變）＋無頭瀏覽器（生成的示範 repo） |
-| Orca 桌面實機 | 編輯與外部寫入已於 Orca 1.4.299 實測；Git 歷史面板尚未在 Orca 內執行 | 見 [D02／D08 紀錄](../discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md) |
+| Orca 桌面實機 | 編輯與外部寫入已於 Orca 1.4.299 實測；Git 歷史的 worker 已在 Orca 的 worker 程序內讀到真實專案歷史，面板已在 Orca 畫面中畫出（`orca plugin shot`）；在 Orca 內手動點貓掌尚未執行 | 見 [D02／D08 紀錄](../discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md) |
 
 `workspace:write` 是 Orca 能開啟工作區的最小權限，但範圍也包含改名、隱藏專案等；程式只呼叫 `workspace.list`、`project.list` 與 `workspace.open`，另外只執行 `git log`。
 
