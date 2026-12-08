@@ -103,9 +103,9 @@ node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 | What | How | Result |
 | --- | --- | --- |
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
-| Board model, geometry, worker, document sync | `orca plugin test .`: 26 tests (parse/serialize, persistence through Orca's mock editor host, merge with an outside write, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening) | Pass |
+| Board model, geometry, worker, document sync | `orca plugin test .`: 39 tests (parse/serialize, persistence through Orca's mock editor host, field-level merge with an outside write, text conflicts, undo that keeps outside edits, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening) | Pass |
 | Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 36 checks | Pass |
-| CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, allow list and symlinks) | Pass (Linux, Node 22) |
+| CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, allow list and symlinks). `orca plugin test .` also runs these 18 | Pass (Linux, Node 22; macOS, Orca 1.4.299, Node 24) |
 | Inside the Orca desktop app | `orca plugin dev load` / `orca plugin shot --editor` | **Not run yet.** Loading needs the owner's approval of the plugin's access |
 
 Not yet verified inside Orca: the approval prompt, real `workspace.list`/`workspace.open` results, the save dialog, ⌘S and reopening in a real tab, and pointer feel in Orca's frame.
