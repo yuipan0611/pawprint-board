@@ -7,7 +7,7 @@ import type { WorktreeRow } from './protocol'
 import * as G from './geometry'
 import type { Camera, Point } from './geometry'
 import * as M from './model'
-import type { Board, Edge, EdgeKind, Item, Side, WorktreeRef } from './model'
+import type { Board, Edge, EdgeKind, Item, Side, TextConflict, WorktreeRef } from './model'
 import { STYLES } from './styles'
 
 export type BoardDoc = {
@@ -38,7 +38,12 @@ const ICON = {
 }
 const SIDE_ROTATION: Record<Side, number> = { top: 0, right: 90, bottom: 180, left: 270 }
 
-export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: string) {
+export function mountBoard(
+  root: HTMLElement,
+  doc: BoardDoc,
+  initialWarning?: string,
+  onConflicts?: (listener: (conflicts: TextConflict[]) => void) => void
+) {
   const style = document.createElement('style')
   style.textContent = STYLES
   document.head.append(style)
@@ -55,8 +60,13 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
   let worktreeError: string | undefined
   let worktreesLoading = false
   let flashId: string | undefined
-  const undoStack: Board[] = []
-  const redoStack: Board[] = []
+  // Each step remembers the board before and after one local edit, so undo can revert just that
+  // edit even if an agent wrote to the file in between (see M.revertEdit).
+  type Step = { before: Board; after: Board }
+  const undoStack: Step[] = []
+  const redoStack: Step[] = []
+  /** Memo texts changed both here and outside; the file keeps outside, these keep both versions. */
+  let conflicts: TextConflict[] = []
   const readOnly = doc.readOnly
 
   // ---- DOM skeleton ---------------------------------------------------------------------------
@@ -88,7 +98,7 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
       render()
       return
     }
-    undoStack.push(before)
+    undoStack.push({ before, after: next })
     if (undoStack.length > 200) undoStack.shift()
     redoStack.length = 0
     board = next
@@ -102,20 +112,20 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
   }
 
   function undo() {
-    const previous = undoStack.pop()
-    if (!previous) return
-    redoStack.push(board)
-    board = previous
+    const step = undoStack.pop()
+    if (!step) return
+    redoStack.push(step)
+    board = M.revertEdit(board, step.after, step.before)
     if (selection && !exists(selection)) selection = null
     doc.change(board)
     render()
   }
 
   function redo() {
-    const next = redoStack.pop()
-    if (!next) return
-    undoStack.push(board)
-    board = next
+    const step = redoStack.pop()
+    if (!step) return
+    undoStack.push(step)
+    board = M.revertEdit(board, step.before, step.after)
     if (selection && !exists(selection)) selection = null
     doc.change(board)
     render()
@@ -125,6 +135,24 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
     return sel.kind === 'item'
       ? board.items.some((item) => item.id === sel.id)
       : board.edges.some((edge) => edge.id === sel.id)
+  }
+
+  onConflicts?.((incoming) => {
+    const ids = new Set(incoming.map((conflict) => conflict.id))
+    conflicts = [...conflicts.filter((conflict) => !ids.has(conflict.id)), ...incoming]
+    // Close the editor on that note: the file's text shows on the card and the draft
+    // waits in the panel, so further typing cannot quietly overwrite the outside change.
+    if (editing && ids.has(editing.id)) editing = null
+    render()
+  })
+
+  /** Keeps one side of a memo conflict as a normal, undoable edit. */
+  function resolveConflict(conflict: TextConflict, text: string | undefined) {
+    conflicts = conflicts.filter((candidate) => candidate !== conflict)
+    if (editing?.id === conflict.id) editing = null
+    const item = board.items.find((candidate) => candidate.id === conflict.id)
+    if (text !== undefined && item && item.text !== text) commit(M.setText(board, conflict.id, text))
+    else render()
   }
 
   doc.onReplace((value) => {
@@ -342,7 +370,7 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 && event.button !== 1) return
     const target = event.target as HTMLElement
-    if (target.closest('.float, .popover, .notice')) return
+    if (target.closest('.float, .popover, .notice, .conflicts')) return
     const point = localPoint(event)
     const worldPoint = G.screenToWorld(camera, point)
 
@@ -438,8 +466,10 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
   canvas.addEventListener('pointercancel', () => endGesture(true))
 
   canvas.addEventListener('dblclick', (event) => {
-    const target = event.target as HTMLElement
-    if (target.closest('.float, .popover, .notice, button')) return
+    // A press on a card captures the pointer, and Chromium then aims the click and
+    // double-click at the canvas itself. Look up what is really under the pointer.
+    const target = (document.elementFromPoint(event.clientX, event.clientY) ?? event.target) as HTMLElement
+    if (target.closest('.float, .popover, .notice, .conflicts, button')) return
     const itemEl = target.closest<HTMLElement>('[data-item]')
     if (itemEl) {
       startEditing(itemEl.dataset.item as string)
@@ -697,6 +727,36 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
     svg.innerHTML = parts.join('')
   }
 
+  function renderConflict(conflict: TextConflict) {
+    const box = el('div', 'conflict')
+    box.setAttribute('role', 'alert')
+    const title = el('strong')
+    title.textContent = 'This note was changed outside while you edited it'
+    const hint = el('p')
+    hint.textContent = 'The file keeps the outside text. Your draft is kept here until you choose.'
+    const versions = el('div', 'versions')
+    for (const [label, value] of [
+      ['Saved in the file', conflict.outside],
+      ['Your draft', conflict.mine]
+    ] as const) {
+      const column = el('div', 'version')
+      const heading = el('span', 'label')
+      heading.textContent = label
+      const body = el('pre')
+      body.textContent = value
+      column.append(heading, body)
+      versions.append(column)
+    }
+    const actions = el('div', 'actions')
+    actions.append(
+      button('Keep file text', () => resolveConflict(conflict, conflict.outside)),
+      button('Use my draft', () => resolveConflict(conflict, conflict.mine), { disabled: readOnly }),
+      button('Show note', () => focusNote(conflict.id))
+    )
+    box.append(title, hint, versions, actions)
+    return box
+  }
+
   function renderOverlay() {
     for (const child of Array.from(overlay.children)) if (child !== popoverEl) child.remove()
     overlay.append(renderToolbar(), renderZoombar())
@@ -713,6 +773,12 @@ export function mountBoard(root: HTMLElement, doc: BoardDoc, initialWarning?: st
       })
       box.append(text, close)
       overlay.append(box)
+    }
+    const open = conflicts.filter((conflict) => board.items.some((item) => item.id === conflict.id))
+    if (open.length) {
+      const stack = el('div', 'conflicts')
+      stack.append(...open.map(renderConflict))
+      overlay.append(stack)
     }
 
     const item = selectedItem()

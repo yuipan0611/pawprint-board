@@ -227,3 +227,35 @@ test('the v1 example fixture still merges with its old ids, lines and pins', asy
   assert.deepEqual(merged.pins, ['note-1'])
   assert.match(merged.items.find((item) => item.id === 'note-1')?.text ?? '', /API tests passed$/)
 })
+
+// ---- D04: undo only reverts the local edit -----------------------------------------------------
+
+test('undo after an outside write reverts only the local move and keeps the agent text', () => {
+  const before = M.parseBoard(example)
+  const after = M.moveItem(before, 'note-1', 500, 500)
+  const current = M.setText(after, 'note-1', 'hi\nagent-result')
+  const undone = M.revertEdit(current, after, before)
+  const note = undone.items.find((item) => item.id === 'note-1')
+  assert.deepEqual([note?.x, note?.y], [400, 0])
+  assert.equal(note?.text, 'hi\nagent-result')
+  const redone = M.revertEdit(undone, before, after)
+  const again = redone.items.find((item) => item.id === 'note-1')
+  assert.deepEqual([again?.x, again?.y], [500, 500])
+  assert.equal(again?.text, 'hi\nagent-result')
+})
+
+test('undo with no outside write returns exactly the earlier board', () => {
+  const before = M.parseBoard(example)
+  const after = M.bringToFront(M.moveItem(before, 'wt-1', 10, 10), 'wt-1')
+  assert.deepEqual(M.revertEdit(after, after, before), before)
+})
+
+test('undoing an add keeps a note the agent added meanwhile', () => {
+  const before = M.parseBoard(example)
+  const added = M.addNote(before, { x: 0, y: 0 }, { text: 'mine' })
+  const current = M.addNote(added.board, { x: 0, y: 0 }, { text: 'agent' }).board
+  const undone = M.revertEdit(current, added.board, before)
+  const texts = undone.items.map((item) => item.text)
+  assert.ok(!texts.includes('mine'))
+  assert.ok(texts.includes('agent'))
+})

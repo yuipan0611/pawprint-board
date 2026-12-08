@@ -200,6 +200,53 @@ await page.waitForSelector('.popover p')
 check('without worker access the picker explains it and offers a manual card', (await page.locator('.popover').innerText()).includes('by hand'))
 await page.close()
 
+// 16. an agent writes the open board (D04)
+page = await open()
+const fileBoard = JSON.parse(boards.example)
+const n1 = await center(page, '[data-item="note-1"]')
+await page.mouse.move(n1.x, n1.y)
+await page.mouse.down()
+await page.mouse.move(n1.x + 160, n1.y + 70, { steps: 6 })
+await page.mouse.up()
+const movedNote = (await lastBoard(page)).items.find((item) => item.id === 'note-1')
+const agentFile = structuredClone(fileBoard)
+agentFile.items.find((item) => item.id === 'note-1').text += '\nagent-result'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(agentFile))
+await page.waitForTimeout(100)
+let shown = await page.locator('[data-item="note-1"] .text').innerText()
+check('an agent append while a move is unsaved keeps the move and shows the agent text',
+  shown.includes('agent-result') && (await page.locator('.item[data-item="note-1"]').boundingBox()).x > n1.b.x + 100)
+await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
+await page.waitForTimeout(100)
+const undoneNote = (await lastBoard(page)).items.find((item) => item.id === 'note-1')
+check('undo after the agent write moves the note back and keeps the agent text',
+  undoneNote.x === fileBoard.items.find((item) => item.id === 'note-1').x && undoneNote.text.endsWith('agent-result') && movedNote.x !== undoneNote.x)
+
+const n1b = await center(page, '[data-item="note-1"]')
+await page.mouse.dblclick(n1b.x, n1b.y)
+await page.waitForSelector('[data-item="note-1"] textarea')
+check('double-clicking an existing note edits it instead of adding a new one', (await count(page, '.item.note')) === 1)
+await page.keyboard.press('End')
+await page.keyboard.type(' human-draft')
+const conflictFile = structuredClone(agentFile)
+conflictFile.items.find((item) => item.id === 'note-1').text = 'agent-version'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(conflictFile))
+await page.waitForSelector('.conflict')
+const panel = await page.locator('.conflict').innerText()
+check('a text conflict shows the file text and the draft side by side', panel.includes('agent-version') && panel.includes('human-draft'))
+check('the conflicted note closes its editor and shows the file text',
+  (await count(page, '[data-item="note-1"] textarea')) === 0 && (await page.locator('.item[data-item="note-1"] .text').innerText()) === 'agent-version')
+await page.screenshot({ path: `${shots}/16-conflict.png` })
+await page.locator('.conflict button', { hasText: 'Use my draft' }).click()
+await page.waitForTimeout(100)
+const restored = (await lastBoard(page)).items.find((item) => item.id === 'note-1').text
+check('"Use my draft" restores the draft as a normal edit and closes the panel',
+  restored.includes('human-draft') && (await count(page, '.conflict')) === 0)
+await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
+await page.waitForTimeout(100)
+check('undoing "Use my draft" brings back the agent text', (await lastBoard(page)).items.find((item) => item.id === 'note-1').text === 'agent-version')
+await page.close()
+
 // screenshots for the README: example board, note selected, three backgrounds
 for (const bg of ['paper', 'dark', 'white']) {
   custom = boards.example.replace('"background": "paper"', `"background": "${bg}"`)

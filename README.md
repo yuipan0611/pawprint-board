@@ -71,7 +71,7 @@ Select a card, choose **Add PR**, and paste an existing GitHub pull request URL 
 
 ### Saving and sharing
 
-The board file is the board. Orca saves it like any other file, so you can commit it to a shared repository, and an agent or a `git pull` that changes it while you edit is merged by item.
+The board file is the board. Orca saves it like any other file, so you can commit it to a shared repository, and an agent or a `git pull` that changes it while you edit is merged field by field: if you moved a note and an agent appended to it, both changes stay. If you were typing in a note that someone else rewrote, the file keeps their text and a panel shows both versions so you can keep either one. Undo only takes back your own edits, so it never removes what an agent wrote.
 
 **Export…** saves a copy through Orca's save dialog. The copy keeps every card, note, line, pin, PR link and the background. It leaves out Orca workspace ids, which only mean something on your machine. Whoever opens the copy sees those cards marked **Needs rebind** and can rebind them to their own worktrees. The same applies when someone opens your board file on another machine. There is no cloud sync.
 
@@ -104,7 +104,7 @@ node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 | --- | --- | --- |
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
 | Board model, geometry, worker, document sync | `orca plugin test .`: 26 tests (parse/serialize, persistence through Orca's mock editor host, merge with an outside write, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening) | Pass |
-| Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 29 checks | Pass |
+| Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 36 checks | Pass |
 | CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, allow list and symlinks) | Pass (Linux, Node 22) |
 | Inside the Orca desktop app | `orca plugin dev load` / `orca plugin shot --editor` | **Not run yet.** Loading needs the owner's approval of the plugin's access |
 

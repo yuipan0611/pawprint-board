@@ -507,3 +507,13 @@ export function mergeBoardsDetailed(base: Board, outside: Board, mine: Board): M
 export function mergeBoards(base: Board, outside: Board, mine: Board): Board {
   return mergeBoardsDetailed(base, outside, mine).board
 }
+
+/**
+ * Undo and redo for one local edit that went from `from` to `to`, applied to the board as it is
+ * now. If nothing else changed the board since, this is exactly `to`. Otherwise only the fields
+ * that edit touched are reverted, so text an agent wrote in the meantime stays.
+ */
+export function revertEdit(current: Board, from: Board, to: Board): Board {
+  if (serializeBoard(current) === serializeBoard(from)) return to
+  return mergeBoards(from, current, to)
+}
