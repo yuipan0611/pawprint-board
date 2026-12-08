@@ -1,7 +1,49 @@
-// The worker only exists because `workspace.list` and `workspace.open` are worker-only host
-// methods. It reads the worktree list and opens one workspace; it touches nothing else.
+// The worker only exists because some host methods are worker-only and reading Git needs a
+// process. It lists worktrees and projects, opens one workspace and reads local branch history
+// with `git log`. Paths stay here; the editor only ever sees ids and names.
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { WorktreeRow } from '../editor/protocol'
+import type { GitProject, WorktreeRow } from '../editor/protocol'
+import { MAX_LIMIT, readHistory } from './git'
+
+type LocalProject = GitProject & { path: string }
+
+function invalid(message: string): Error {
+  return Object.assign(new Error(message), { code: 'invalid_params' })
+}
+
+function wholeNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (value === undefined) return fallback
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw invalid(`expected a whole number from ${min} to ${max}`)
+  }
+  return value
+}
+
+/** Git projects on this computer. Hosts before API 1.7 have no `project.list`; there the projects
+ *  of the local worktrees stand in. */
+async function localGitProjects(orca: OrcaWorkerApi): Promise<{ projects: LocalProject[]; truncated: boolean }> {
+  try {
+    const result = await orca.host.call('project.list')
+    const projects = result.projects
+      .filter((project) => project.kind === 'git' && project.hostId === 'local' && !project.hidden)
+      .map((project) => ({ id: project.id, name: project.name, path: project.path }))
+    return { projects, truncated: result.truncated }
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'unknown_method') throw error
+  }
+  const result = await orca.host.call('workspace.list')
+  const projects = new Map<string, LocalProject>()
+  for (const workspace of result.workspaces) {
+    if (workspace.kind !== 'worktree' || !workspace.projectId || projects.has(workspace.projectId)) continue
+    if (workspace.hostId !== 'local' && workspace.hostId !== null) continue
+    projects.set(workspace.projectId, {
+      id: workspace.projectId,
+      name: workspace.project ?? workspace.name,
+      path: workspace.path
+    })
+  }
+  return { projects: [...projects.values()], truncated: result.truncated }
+}
 
 export default function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('worktrees.list', async () => {
@@ -20,10 +62,25 @@ export default function activate(orca: OrcaWorkerApi) {
 
   orca.panels.handle('worktree.open', async (input) => {
     const workspaceId = typeof input?.workspaceId === 'string' ? input.workspaceId : ''
-    if (!workspaceId) {
-      throw Object.assign(new Error('workspaceId is required'), { code: 'invalid_params' })
-    }
+    if (!workspaceId) throw invalid('workspaceId is required')
     await orca.host.call('workspace.open', { workspaceId })
     return { opened: true }
+  })
+
+  orca.panels.handle('git.projects', async () => {
+    const { projects, truncated } = await localGitProjects(orca)
+    return { projects: projects.map(({ id, name }) => ({ id, name })), truncated }
+  })
+
+  orca.panels.handle('git.history', async (input, context) => {
+    const projectId = typeof input?.projectId === 'string' ? input.projectId : ''
+    if (!projectId) throw invalid('projectId is required')
+    const skip = wholeNumber(input?.skip, 0, 1_000_000, 0)
+    const limit = wholeNumber(input?.limit, 1, MAX_LIMIT, 60)
+    const { projects } = await localGitProjects(orca)
+    const project = projects.find((candidate) => candidate.id === projectId)
+    if (!project) throw invalid('no Git project on this computer has that id')
+    const { commits, hasMore } = await readHistory(project.path, { skip, limit, signal: context?.signal })
+    return { projectId, commits, hasMore }
   })
 }

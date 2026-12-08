@@ -2,7 +2,7 @@
 // Usage: node drive.mjs <out from build.mjs> <repo> <path to an existing playwright-core> <shots dir>
 // Exits 1 if any check fails.
 import http from 'node:http'
-import { readFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { extname, join } from 'node:path'
 const [site, repo, pwPath, shots] = process.argv.slice(2)
@@ -13,11 +13,17 @@ const boards = {
   empty: readFileSync(`${repo}/fixtures/empty.worktree-board.json`, 'utf8')
 }
 let custom = ''
+// The Git panel reads a real repository's history, built here and read with the worker's own code.
+const { makeDemoRepo } = await import(join(repo, 'tools/preview/demo-repo.ts'))
+const { readHistory } = await import(join(repo, 'worker/git.ts'))
+const demoRepo = makeDemoRepo()
+const gitHistory = (await readHistory(demoRepo, { skip: 0, limit: 500 })).commits
+rmSync(demoRepo, { recursive: true, force: true })
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x')
   if (url.pathname === '/') {
     const text = url.searchParams.get('board') === 'custom' ? custom : boards[url.searchParams.get('board') ?? 'example']
-    const html = readFileSync(join(site, 'index.html'), 'utf8').replace('<script>', `<script>window.__BOARD_TEXT__=${JSON.stringify(text)};`)
+    const html = readFileSync(join(site, 'index.html'), 'utf8').replace('<script>', `<script>window.__BOARD_TEXT__=${JSON.stringify(text)};window.__GIT_HISTORY__=${JSON.stringify(gitHistory)};`)
     res.writeHead(200, { 'content-type': 'text/html' }).end(html)
     return
   }
@@ -291,6 +297,77 @@ const draggedOver = (await lastBoard(page))?.items.find((item) => item.id === 'n
 check('a drag that ends over the sidebar is saved and can be undone',
   draggedOver && draggedOver.x !== JSON.parse(boards.example).items.find((item) => item.id === 'note-1').x
   && !(await page.locator('.zoombar button[title="Undo (⌘Z)"]').isDisabled()))
+await page.close()
+
+// 17. Git history with cat paws
+page = await open('board=example&gitpage=10')
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+await page.waitForSelector('.git-row')
+check('the Git button opens the history panel with a project picker and paws',
+  (await page.locator('.gitpanel select option').allInnerTexts()).join() === 'demo-shop' && (await count(page, '.paw')) > 0)
+check('the first page shows 10 commits and offers older ones', (await count(page, '.git-row')) === 10 && (await count(page, '.git-more')) === 1)
+// Everything drawn inside the first 10 rows: dots, arms' coats and every marking segment.
+const snapshot = () => page.evaluate(() => {
+  const limit = 64 + 9 * 40
+  const dots = [...document.querySelectorAll('.git-graph .dot')].slice(0, 10).map((dot) => `${dot.getAttribute('cx')},${dot.getAttribute('cy')}`)
+  const marks = {}
+  for (const arm of document.querySelectorAll('.git-graph .arm')) {
+    for (const mark of arm.querySelectorAll('[data-seg]')) {
+      const box = mark.getBBox()
+      if (box.y + box.height > limit) continue
+      const key = `${arm.dataset.key}|${arm.dataset.coat}|${mark.dataset.seg}`
+      ;(marks[key] ??= []).push(mark.outerHTML)
+    }
+  }
+  return { dots, marks }
+})
+const first10 = await snapshot()
+await page.locator('.gitpanel').screenshot({ path: `${shots}/17-git-10.png` })
+for (let i = 0; i < 9 && (await count(page, '.git-more')); i++) {
+  await page.locator('.git-more').click()
+  await page.waitForFunction((rows) => document.querySelectorAll('.git-row').length > rows, (i + 1) * 10)
+}
+const first100 = await snapshot()
+await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
+await page.locator('.gitpanel').screenshot({ path: `${shots}/17-git-100-top.png` })
+await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 1500 })
+await page.locator('.gitpanel').screenshot({ path: `${shots}/17-git-100-middle.png` })
+const markKeys = Object.keys(first10.marks)
+check('loading up to 100 commits keeps the first 10 rows, coats and markings identical',
+  (await count(page, '.git-row')) === 100 && JSON.stringify(first100.dots) === JSON.stringify(first10.dots) && markKeys.length > 0 &&
+  markKeys.every((key) => JSON.stringify(first100.marks[key]) === JSON.stringify(first10.marks[key])),
+  `${markKeys.length} marked segments compared`)
+const armCoats = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.git-graph .arm')].map((arm) => [arm.dataset.key, arm.dataset.coat])))
+const coatsBefore = await armCoats()
+await page.locator('.gitpanel button[title="Reload history"]').click()
+await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+const coatsAfter = await armCoats()
+check('reloading keeps every path\'s coat', Object.keys(coatsAfter).length > 0 && Object.entries(coatsAfter).every(([key, coat]) => coatsBefore[key] === coat))
+await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
+// Pick the path by its paw, then later by its name beside the paw's row.
+const fixPaw = page.locator('.git-graph .paw').filter({ has: page.locator('title', { hasText: 'fix/api-rate-limits' }) })
+await fixPaw.click()
+const gitCard = await page.locator('.git-card').innerText()
+check('clicking a paw highlights its path and shows its latest commit',
+  gitCard.includes('fix/api-rate-limits') && gitCard.includes('Add rate-limit budget') && (await count(page, '.git-graph .arm.dim')) > 0 &&
+  (await count(page, '.git-graph .paw.on .ring')) === 1, gitCard.replace(/\n/g, ' / '))
+await page.locator('.git-graph .paw.on').click()
+check('clicking the paw again clears the highlight', (await count(page, '.git-card')) === 0 && (await count(page, '.git-graph .dim')) === 0)
+await page.locator('.git-branch', { hasText: 'fix/api-rate-limits' }).first().click()
+for (const bg of ['paper', 'white', 'dark']) {
+  await page.locator(`.toolbar button[title="${bg === 'paper' ? 'Warm paper' : bg === 'white' ? 'White' : 'Dark'} background"]`).click()
+  await page.waitForTimeout(80)
+  await page.screenshot({ path: `${shots}/17-git-${bg}.png` })
+}
+const lineColor = await page.evaluate(() => getComputedStyle(document.querySelector('.gitpanel')).getPropertyValue('--paw-line').trim())
+check('on the dark background outlines turn light and coats keep their colours',
+  lineColor === '#d8cec2' && (await page.locator('.git-graph .arm rect[fill]').first().getAttribute('fill')).startsWith('#'))
+await page.locator('.gitpanel button[title="Hide Git history"]').click()
+check('the history panel hides again', !(await page.locator('.gitpanel').isVisible()))
+await page.close()
+page = await open('board=example&noworker=1')
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+check('without worker access the history panel explains why', (await page.locator('.gitpanel .git-status').innerText()).includes('not available'))
 await page.close()
 
 // screenshots for the README: example board, note selected, three backgrounds

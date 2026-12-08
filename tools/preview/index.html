@@ -1,7 +1,8 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Pawprint Board preview</title><link rel="icon" href="data:,"></head>
 <body><div id="root"></div>
 <script>
-// Stand-in for Orca's frame API: the document session, the worker bridge and the save dialog.
+// Stand-in for Orca's frame API: the document session, the worker bridge (worktrees and Git history)
+// and the save dialog.
 const params = new URLSearchParams(location.search)
 const text = window.__BOARD_TEXT__
 window.__changes = []; window.__saved = []; window.__requests = []
@@ -39,6 +40,14 @@ window.orca = {
       if (params.get('noworker') === '1') throw Object.assign(new Error('x'), { code: 'unavailable' })
       if (name === 'worktrees.list') return { worktrees, truncated: false }
       if (name === 'worktree.open') return { opened: true }
+      if (name === 'git.projects') return { projects: [{ id: 'demo-shop', name: 'demo-shop' }], truncated: false }
+      if (name === 'git.history') {
+        // A real repository's history, read by drive.mjs; `gitpage` caps each page to test loading more.
+        const all = window.__GIT_HISTORY__ ?? []
+        const skip = input.skip ?? 0
+        const limit = Math.min(input.limit ?? 60, Number(params.get('gitpage')) || Infinity)
+        return { projectId: input.projectId, commits: all.slice(skip, skip + limit), hasMore: skip + limit < all.length }
+      }
     }
   },
   shell: { async openExternal(url) { window.__requests.push({ name: 'openExternal', input: url }); return { opened: true } } },

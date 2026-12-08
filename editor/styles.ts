@@ -13,8 +13,10 @@ body { font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
   --accent-soft: rgba(200, 85, 61, 0.12); --ref: #8a8174; --shadow: 0 1px 2px rgba(43, 39, 34, 0.08), 0 4px 14px rgba(43, 39, 34, 0.06);
   --note-yellow: #f8edb5; --note-green: #dfe9d3; --note-blue: #dde6f3; --note-pink: #f3dfdc; --note-violet: #e7e0f1;
   --note-text: #2b2722;
-  display: grid; grid-template-columns: 1fr 248px; height: 100vh; color: var(--text); background: var(--bg);
+  display: grid; grid-template-columns: 0 1fr 248px; height: 100vh; color: var(--text); background: var(--bg);
 }
+.pb > .gitpanel { grid-column: 1; } .pb > .canvas { grid-column: 2; } .pb > .sidebar { grid-column: 3; }
+.pb[data-git="open"] { grid-template-columns: 380px 1fr 248px; }
 .pb[data-bg="white"] {
   --bg: #ffffff; --dot: #d5d8dd; --surface: #ffffff; --surface-2: #f4f5f7; --border: #e3e5e8;
   --border-strong: #cdd1d6; --text: #1f2328; --muted: #6b7280;
@@ -27,7 +29,8 @@ body { font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
   --note-yellow: #4a4329; --note-green: #34402e; --note-blue: #2f3a4a; --note-pink: #4a3330; --note-violet: #3d3549;
   --note-text: #ece7de;
 }
-.pb[data-sidebar="closed"] { grid-template-columns: 1fr 0; }
+.pb[data-sidebar="closed"] { grid-template-columns: 0 1fr 0; }
+.pb[data-git="open"][data-sidebar="closed"] { grid-template-columns: 380px 1fr 0; }
 .pb[data-sidebar="closed"] .sidebar { display: none; }
 
 button { font: inherit; color: inherit; }
@@ -170,4 +173,47 @@ button { font: inherit; color: inherit; }
 .pins-empty { color: var(--muted); font-size: 12px; padding: 0 16px; line-height: 1.6; }
 .sidebar footer { border-top: 1px solid var(--border); padding: 10px 14px 12px; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
 .sidebar footer kbd { font: 10.5px ui-monospace, Menlo, monospace; border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 4px; }
+
+/* Git history: cat-paw paths. Coats keep their colours on every background; outlines, links, text
+   and the selection ring follow it. */
+.gitpanel { display: none; flex-direction: column; min-width: 0; position: relative; overflow: hidden;
+  border-right: 1px solid var(--border); background: var(--surface); --paw-line: #5c504a; --link: #a69d92; }
+.pb[data-git="open"] .gitpanel { display: flex; }
+.pb[data-bg="dark"] .gitpanel { --paw-line: #d8cec2; --link: #7f776d; }
+.gitpanel header { display: flex; align-items: center; gap: 6px; padding: 12px 10px 8px 14px; }
+.gitpanel h2 { margin: 0; flex: 1; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.gitpanel select { height: 26px; max-width: 150px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 6px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
+.git-scroll { flex: 1; overflow: auto; position: relative; }
+.git-scroll.with-card { padding-bottom: 120px; }
+.git-canvas { position: relative; }
+.git-graph { position: absolute; left: 0; top: 0; overflow: hidden; }
+.git-graph .link { fill: none; stroke: var(--link); stroke-width: 1.6; stroke-linecap: round; }
+.git-graph .line { fill: none; stroke: var(--paw-line); stroke-width: 1.4; stroke-linejoin: round; }
+.git-graph .dot { fill: #fffdf8; stroke: var(--paw-line); stroke-width: 1.4; }
+.git-graph .arm, .git-graph .paw { cursor: pointer; }
+.git-graph .dim { opacity: 0.28; }
+.git-graph .ring { fill: none; stroke: var(--accent); stroke-width: 2; }
+.git-branch { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 128px; padding: 0 8px 0 5px;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  font-size: 11.5px; line-height: 18px; cursor: pointer; }
+.git-branch span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-branch .git-coat { width: 10px; height: 10px; }
+.git-branch.on { border-color: var(--accent); color: var(--accent); }
+.git-row { position: absolute; right: 10px; height: 22px; display: flex; align-items: center; gap: 6px; font-size: 12.5px;
+  color: var(--text); white-space: nowrap; overflow: hidden; }
+.git-row.dim { color: var(--muted); opacity: 0.6; }
+.git-row .t { overflow: hidden; text-overflow: ellipsis; }
+.git-ref { flex: none; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--muted); font: 10.5px/16px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.git-status { padding: 10px 14px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.git-more { margin: 4px 12px 16px; border: 1px solid var(--border); }
+.git-card { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--shadow); font-size: 12.5px; }
+.git-card-head { display: flex; align-items: center; gap: 8px; }
+.git-card-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-coat { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--paw-line); flex: none; }
+.git-card-label { margin-top: 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+.git-card-subject { margin-top: 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-card-meta { margin-top: 2px; color: var(--muted); font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
 `
