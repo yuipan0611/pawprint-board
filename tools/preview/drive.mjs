@@ -264,6 +264,18 @@ await page.keyboard.type(' stray')
 check('typing after that cannot overwrite the outside text',
   !(await page.evaluate((from) => window.__changes.slice(from).some((text) => text.includes('stray')), changesBefore))
   && (await page.locator('.item[data-item="note-1"] .text').innerText()) === 'agent-after-save')
+const laterFile = JSON.parse(await page.evaluate(() => window.__fileText()))
+laterFile.items.find((item) => item.id === 'note-1').text = 'agent-after-save\nlater-append'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(laterFile))
+await page.waitForTimeout(100)
+check('the open conflict shows a later outside write as the file text', (await page.locator('.conflict').innerText()).includes('later-append'))
+const changesBeforeKeep = await page.evaluate(() => window.__changes.length)
+await page.locator('.conflict button', { hasText: 'Keep file text' }).click()
+await page.waitForTimeout(100)
+check('"Keep file text" closes the panel without writing an older snapshot',
+  (await count(page, '.conflict')) === 0
+  && (await page.evaluate((from) => window.__changes.slice(from).every((text) => text.includes('later-append')), changesBeforeKeep))
+  && (await page.locator('.item[data-item="note-1"] .text').innerText()).includes('later-append'))
 await page.close()
 
 // Dragging a note over the pinned-notes sidebar still ends as one saved, undoable move.

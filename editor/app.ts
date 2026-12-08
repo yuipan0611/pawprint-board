@@ -170,6 +170,11 @@ export function mountBoard(
       editing = null
     }
     board = value
+    // An open conflict shows what the file holds now, not what it held when the conflict began.
+    conflicts = conflicts.map((conflict) => {
+      const item = board.items.find((candidate) => candidate.id === conflict.id)
+      return item && (item.text ?? '') !== conflict.outside ? { ...conflict, outside: item.text ?? '' } : conflict
+    })
     if (selection && !exists(selection)) selection = null
     if (editing && !board.items.some((item) => item.id === editing?.id)) editing = null
     render()
@@ -762,7 +767,8 @@ export function mountBoard(
     }
     const actions = el('div', 'actions')
     actions.append(
-      button('Keep file text', () => resolveConflict(conflict, conflict.outside)),
+      // The board already holds the file's latest text, which may be newer than this snapshot.
+      button('Keep file text', () => resolveConflict(conflict, undefined)),
       button('Use my draft', () => resolveConflict(conflict, conflict.mine), { disabled: readOnly }),
       button('Show note', () => focusNote(conflict.id))
     )

@@ -99,6 +99,40 @@ function lockIsStale(lockPath: string): boolean {
   }
 }
 
+/**
+ * Removes a stale lock while holding `<board>.lock.break`, and only after checking again under it.
+ * Two waiters that both saw the same stale lock would otherwise race: the second could remove the
+ * fresh lock the first had just taken, and both would write. Returns false when another waiter is
+ * breaking it right now.
+ */
+function breakStaleLock(lockPath: string): boolean {
+  const breaker = `${lockPath}.break`
+  try {
+    closeSync(openSync(breaker, 'wx'))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    // A breaker left by a writer that died while breaking: clear it once it is old.
+    try {
+      if (Date.now() - statSync(breaker).mtimeMs > STALE_AFTER_MS) unlinkSync(breaker)
+    } catch {
+      /* gone already */
+    }
+    return false
+  }
+  try {
+    if (lockIsStale(lockPath)) unlinkSync(lockPath)
+  } catch {
+    /* gone already */
+  } finally {
+    try {
+      unlinkSync(breaker)
+    } catch {
+      /* gone already */
+    }
+  }
+  return true
+}
+
 /** Runs `fn` while holding `<board>.lock`. Other CLI or PawMCP writers of the same board wait. */
 export function withBoardLock<T>(
   boardPath: string,
@@ -116,17 +150,7 @@ export function withBoardLock<T>(
       break
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-      if (lockIsStale(lockPath)) {
-        // Move the stale lock aside first so two waiters cannot both delete a fresh one.
-        const aside = `${lockPath}.stale-${token}`
-        try {
-          renameSync(lockPath, aside)
-          unlinkSync(aside)
-        } catch {
-          /* someone else took it over; try again */
-        }
-        continue
-      }
+      if (lockIsStale(lockPath) && breakStaleLock(lockPath)) continue
       if (Date.now() > deadline) throw new OpError('busy', 'Another writer is still holding the board lock.')
       sleep(15 + Math.floor(Math.random() * 20))
     }

@@ -3,10 +3,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const CLI = new URL('../cli/pawprint.ts', import.meta.url).pathname
 const FIXTURE = new URL('../fixtures/example.worktree-board.json', import.meta.url).pathname
@@ -166,4 +166,39 @@ test('a lock held by a live writer makes a second writer report busy without wri
   assert.equal(run.code, 7)
   assert.equal(run.json.error.code, 'busy')
   assert.equal(hash(board), before)
+})
+
+test('a write through a symlink updates the board it points to and keeps the link', async () => {
+  const board = copyBoard()
+  const link = join(dirname(board), 'alias.worktree-board.json')
+  symlinkSync(board, link)
+  const run = await pawprint(['append', '--board', link, '--id', 'note-1', '--text', 'through the link', '--json'])
+  assert.equal(run.code, 0, run.stderr)
+  assert.equal(run.json.board, realpathSync(board))
+  assert.ok(lstatSync(link).isSymbolicLink())
+  assert.match(read(board).items.find((item: { id: string }) => item.id === 'note-1').text, /through the link$/)
+})
+
+test('several writers meeting one stale lock each land exactly once and leave no lock behind', async () => {
+  const board = copyBoard()
+  writeFileSync(`${board}.lock`, JSON.stringify({ pid: 2 ** 22 + 12345, at: Date.now(), token: 'dead' }))
+  const runs = await Promise.all(
+    ['s1', 's2', 's3', 's4'].map((text) => pawprint(['append', '--board', board, '--id', 'note-1', '--text', text, '--json']))
+  )
+  for (const run of runs) assert.equal(run.code, 0, run.stderr)
+  const lines = read(board).items.find((item: { id: string }) => item.id === 'note-1').text.split('\n')
+  for (const text of ['s1', 's2', 's3', 's4']) assert.equal(lines.filter((line: string) => line === text).length, 1)
+  assert.equal(existsSync(`${board}.lock`), false)
+  assert.equal(existsSync(`${board}.lock.break`), false)
+})
+
+test('a breaker left by a writer that died while breaking is cleared once old', async () => {
+  const board = copyBoard()
+  writeFileSync(`${board}.lock`, JSON.stringify({ pid: 2 ** 22 + 12345, at: Date.now(), token: 'dead' }))
+  writeFileSync(`${board}.lock.break`, '')
+  const old = new Date(Date.now() - 60_000)
+  utimesSync(`${board}.lock.break`, old, old)
+  const run = await pawprint(['append', '--board', board, '--id', 'note-1', '--text', 'after the breaker', '--json'])
+  assert.equal(run.code, 0, run.stderr)
+  assert.equal(existsSync(`${board}.lock.break`), false)
 })
