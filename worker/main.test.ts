@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { parseLog, parseNameStatus, parseRefs } from './git'
+import type { GitCommit } from '../editor/protocol'
 
 const list = {
   workspaces: [
@@ -96,7 +97,7 @@ test('reads local branch history in pages, without the repo path', async () => {
   const dir = makeRepo()
   try {
     const running = await mountWorker(worker, { host: gitHost(dir) })
-    type History = { commits: { subject: string; parents: string[]; refs: string[]; author: string }[]; hasMore: boolean }
+    type History = { commits: GitCommit[]; hasMore: boolean; version: string }
     const all = (await running.request('git.history', { projectId: 'p-shop' })) as History
     assert.deepEqual(all.commits.map((commit) => commit.subject), [
       'Merge payment', 'Update payment flow', 'Fix API limits', 'Add checkout UI', 'Start checkout'
@@ -111,10 +112,32 @@ test('reads local branch history in pages, without the repo path', async () => {
     assert.ok(!JSON.stringify(all).includes('mia@example.com'))
 
     const first = (await running.request('git.history', { projectId: 'p-shop', limit: 2 })) as History
-    const rest = (await running.request('git.history', { projectId: 'p-shop', skip: 2, limit: 10 })) as History
+    const rest = (await running.request('git.history', { projectId: 'p-shop', skip: 2, limit: 10, version: first.version })) as History
     assert.equal(first.hasMore, true)
     assert.equal(rest.hasMore, false)
     assert.deepEqual([...first.commits, ...rest.commits], all.commits)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('requires a reload when a branch moves between history pages', async () => {
+  const dir = makeRepo()
+  try {
+    const running = await mountWorker(worker, { host: gitHost(dir) })
+    const projectId = 'p-shop'
+    const first = (await running.request('git.history', { projectId, limit: 2 })) as { version: string }
+    execFileSync('git', ['-c', 'user.name=Mia', '-c', 'user.email=mia@example.com', '-c', 'commit.gpgsign=false',
+      '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--allow-empty', '-m', 'New commit'], { cwd: dir })
+    await assert.rejects(
+      running.request('git.history', { projectId, skip: 2, limit: 2, version: first.version }),
+      /Git history changed/
+    )
+    const refreshed = (await running.request('git.history', { projectId, limit: 2 })) as { version: string; commits: GitCommit[] }
+    assert.ok(refreshed.version !== first.version)
+    assert.equal(refreshed.commits[0].subject, 'New commit')
+    const next = (await running.request('git.history', { projectId, skip: 2, limit: 2, version: refreshed.version })) as { commits: GitCommit[] }
+    assert.deepEqual(next.commits.map((commit) => commit.subject), ['Update payment flow', 'Fix API limits'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -129,6 +152,7 @@ test('refuses unknown, remote and malformed history requests', async () => {
     await assert.rejects(running.request('git.history', { projectId: 'p-notes' }))
     await assert.rejects(running.request('git.history', { projectId: 'p-shop', limit: 0 }))
     await assert.rejects(running.request('git.history', { projectId: 'p-shop', skip: -1 }))
+    await assert.rejects(running.request('git.history', { projectId: 'p-shop', skip: 2 }))
     await assert.rejects(running.request('git.history', { projectId: 'p-shop', limit: 501 }))
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -140,7 +164,11 @@ test('an empty repository has no history', async () => {
   try {
     execFileSync('git', ['init', '-q'], { cwd: dir })
     const running = await mountWorker(worker, { host: gitHost(dir) })
-    assert.deepEqual(await running.request('git.history', { projectId: 'p-shop' }), { projectId: 'p-shop', commits: [], hasMore: false })
+    const result = (await running.request('git.history', { projectId: 'p-shop' })) as { projectId: string; commits: GitCommit[]; hasMore: boolean; version: string }
+    assert.equal(result.projectId, 'p-shop')
+    assert.deepEqual(result.commits, [])
+    assert.equal(result.hasMore, false)
+    assert.ok(/^[0-9a-f]{64}$/.test(result.version))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

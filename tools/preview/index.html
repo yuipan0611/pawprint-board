@@ -46,7 +46,9 @@ window.orca = {
         const all = window.__GIT_HISTORY__ ?? []
         const skip = input.skip ?? 0
         const limit = Math.min(input.limit ?? 60, Number(params.get('gitpage')) || Infinity)
-        return { projectId: input.projectId, commits: all.slice(skip, skip + limit), hasMore: skip + limit < all.length }
+        const version = window.__GIT_VERSION__ ?? 'demo'
+        if (skip && version !== input.version) throw Object.assign(new Error('history moved'), { code: 'conflict' })
+        return { projectId: input.projectId, commits: all.slice(skip, skip + limit), hasMore: skip + limit < all.length, version }
       }
       if (name === 'git.commit') {
         const detail = window.__GIT_DETAILS__?.[input.hash]

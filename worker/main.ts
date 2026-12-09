@@ -77,11 +77,14 @@ export default function activate(orca: OrcaWorkerApi) {
     if (!projectId) throw invalid('projectId is required')
     const skip = wholeNumber(input?.skip, 0, 1_000_000, 0)
     const limit = wholeNumber(input?.limit, 1, MAX_LIMIT, 60)
+    const version = input?.version
+    if (skip > 0 && (typeof version !== 'string' || !/^[0-9a-f]{64}$/.test(version))) {
+      throw invalid('a history version is required to load earlier commits')
+    }
     const { projects } = await localGitProjects(orca)
     const project = projects.find((candidate) => candidate.id === projectId)
     if (!project) throw invalid('no Git project on this computer has that id')
-    const { commits, hasMore } = await readHistory(project.path, { skip, limit, signal: context?.signal })
-    return { projectId, commits, hasMore }
+    return { projectId, ...(await readHistory(project.path, { skip, limit, version, signal: context?.signal })) }
   })
 
   orca.panels.handle('git.commit', async (input, context) => {

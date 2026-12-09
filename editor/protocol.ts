@@ -49,10 +49,10 @@ declare module 'orca' {
     'worktree.open': { input: { workspaceId: string }; output: { opened: boolean } }
     /** Git projects on this computer, without their paths. */
     'git.projects': { output: { projects: GitProject[]; truncated: boolean } }
-    /** One page of a project's local branch history, newest first in Git's topological order. */
+    /** One page in Git's topological order. Send the first page's version when continuing. */
     'git.history': {
-      input: { projectId: string; skip?: number; limit?: number }
-      output: { projectId: string; commits: GitCommit[]; hasMore: boolean }
+      input: { projectId: string; skip?: number; limit?: number; version?: string }
+      output: { projectId: string; commits: GitCommit[]; hasMore: boolean; version: string }
     }
     /** One commit's message body and changed files. A merge is compared with its first parent. */
     'git.commit': { input: { projectId: string; hash: string }; output: GitCommitDetail }

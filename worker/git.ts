@@ -1,7 +1,8 @@
 // Reads a project's local branch history and one commit's details with the `git` command.
-// Read-only: `git log` and `git diff-tree` with fixed arguments, no shell, no pager, signatures off.
+// Read-only Git commands with fixed arguments, no shell, no pager, signatures off.
 // Nothing here returns the repository's path or an email address.
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import type { GitCommit, GitCommitDetail, GitFileChange } from '../editor/protocol'
 
 const FIELD = '\x1f'
@@ -13,6 +14,21 @@ export const MAX_FILES = 300
 /** Characters of a commit message body returned. */
 export const MAX_BODY = 8000
 const TIMEOUT_MS = 10_000
+
+function historyChanged(): Error {
+  return Object.assign(new Error('Git history changed. Reload before loading earlier commits.'), { code: 'conflict' })
+}
+
+async function historyVersion(repoPath: string, signal?: AbortSignal): Promise<string> {
+  // Branch tips determine the traversal. Tags and the checked-out branch also affect the labels.
+  const refs = await runGit(
+    repoPath,
+    ['for-each-ref', '--sort=refname', '--format=%(objectname) %(refname) %(HEAD)', 'refs/heads', 'refs/tags', 'refs/replace'],
+    signal,
+    'Git could not read this project.'
+  )
+  return createHash('sha256').update(refs).digest('hex')
+}
 
 export function logArgs(skip: number, limit: number): string[] {
   return [
@@ -110,11 +126,14 @@ function runGit(repoPath: string, args: string[], signal: AbortSignal | undefine
 
 export async function readHistory(
   repoPath: string,
-  options: { skip: number; limit: number; signal?: AbortSignal }
-): Promise<{ commits: GitCommit[]; hasMore: boolean }> {
-  const { skip, limit, signal } = options
+  options: { skip: number; limit: number; version?: string; signal?: AbortSignal }
+): Promise<{ commits: GitCommit[]; hasMore: boolean; version: string }> {
+  const { skip, limit, version, signal } = options
+  const before = await historyVersion(repoPath, signal)
+  if (version !== undefined && before !== version) throw historyChanged()
   const commits = parseLog(await runGit(repoPath, logArgs(skip, limit), signal, 'Git could not read this project.'))
-  return { commits: commits.slice(0, limit), hasMore: commits.length > limit }
+  if (await historyVersion(repoPath, signal) !== before) throw historyChanged()
+  return { commits: commits.slice(0, limit), hasMore: commits.length > limit, version: before }
 }
 
 /**

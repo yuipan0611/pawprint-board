@@ -15,7 +15,7 @@ node tools/preview/build.mjs "$PWD" "$OUT" /path/to/node_modules/typescript
 node tools/preview/drive.mjs "$OUT" "$PWD" /path/to/node_modules/playwright-core "$OUT/shots"
 ```
 
-The driver opens the shipped example board and checks 56 behaviours plus the absence of page
+The driver opens the shipped example board and checks 60 behaviours plus the absence of page
 errors: arrows on selection, link preview, snap and highlight, cancel by blank drop or Esc,
 blocks/reference lines, lines following a moved card, note create/edit/discard, pin, create and
 pin, focus from the pinned list, unpin, the three backgrounds, the worktree picker, Open, PR link
@@ -25,7 +25,9 @@ the Git history panel: opening it, 10 commits extended to 100 with dots, coats a
 unchanged, reloading with the same coats, a paw highlighting its path and latest commit, a commit picked by
 its message or dot with its body and changed files (a merge too), a picked commit kept in view
 above the card, each commit read once, the three
-backgrounds, the panel without worker access, and the coat review sheet.
+backgrounds, the panel without worker access, and the coat review sheet. It also uses fixtures to
+check clicking a commit after a pending merge lane, recovering from a branch move between pages,
+and retaining all 550 loaded rows and the selected commit on reload.
 
 `coat-review.html` (built from [coat-review.ts](coat-review.ts)) draws six paths with every
 look-alike coat pair side by side, on white, warm paper and dark, at 100% and 50%, detailed and

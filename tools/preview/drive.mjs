@@ -416,6 +416,63 @@ await page.locator('.toolbar button[title="Show or hide the Git history"]').clic
 check('without worker access the history panel explains why', (await page.locator('.gitpanel .git-status').innerText()).includes('not available'))
 await page.close()
 
+// A pending merge parent occupies a lane before a separate branch appears on the first page.
+page = await open('board=example&gitpage=2')
+await page.evaluate(() => {
+  const commit = (n, subject, parents = []) => ({
+    hash: String(n).padStart(40, '0'), parents, subject, refs: [], author: 'Mia', time: 1700000000
+  })
+  const main = commit(1, 'Main parent')
+  const feature = commit(2, 'Feature parent')
+  const other = commit(3, 'Separate branch')
+  const merge = commit(4, 'Merge feature', [main.hash, feature.hash])
+  other.refs = ['refs/heads/separate']
+  window.__GIT_HISTORY__ = [merge, other, feature, main]
+  window.__GIT_DETAILS__[other.hash] = { hash: other.hash, body: '', files: [], filesTotal: 0 }
+})
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+await page.locator('.git-row[data-row="1"] .t').click()
+const separateCommit = (await cardText()).includes('Separate branch')
+await page.locator('.git-graph .dot[data-row="1"]').click()
+check('a commit remains selectable after a pending merge lane', separateCommit && (await count(page, '.git-card')) === 0)
+await page.evaluate(() => {
+  window.__GIT_VERSION__ = 'advanced'
+  const [tip] = window.__GIT_HISTORY__
+  window.__GIT_HISTORY__.unshift({ ...tip, hash: '5'.padStart(40, '0'), subject: 'New tip', parents: [tip.hash] })
+})
+await page.locator('.git-more').click()
+await page.locator('.git-problem').waitFor()
+check('a changed history preserves the current rows and asks for reload',
+  (await count(page, '.git-row')) === 2 && await page.locator('.git-more').isDisabled()
+  && (await page.locator('.git-problem').innerText()).includes('Reload history'))
+await page.locator('.gitpanel button[title="Reload history"]').click()
+await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+check('reloading after a branch moves shows the new tip and clears the warning',
+  (await page.locator('.git-row .t').first().innerText()) === 'New tip' && (await count(page, '.git-problem')) === 0)
+await page.close()
+
+page = await open()
+await page.evaluate(() => {
+  const hash = (n) => n.toString(16).padStart(40, '0')
+  window.__GIT_HISTORY__ = Array.from({ length: 550 }, (_, row) => ({
+    hash: hash(550 - row), parents: row === 549 ? [] : [hash(549 - row)],
+    subject: `History row ${row + 1}`, refs: row ? [] : ['refs/heads/main'], author: 'Mia', time: 1700000000
+  }))
+  const picked = window.__GIT_HISTORY__[525]
+  window.__GIT_DETAILS__[picked.hash] = { hash: picked.hash, body: '', files: [], filesTotal: 0 }
+})
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+for (let rows = 50; rows < 550; rows += 50) {
+  await page.locator('.git-more').evaluate((button) => button.click())
+  await page.waitForFunction((expected) => document.querySelectorAll('.git-row').length === expected, rows + 50)
+}
+await page.locator('.git-row[data-row="525"] .t').evaluate((button) => button.click())
+await page.locator('.gitpanel button[title="Reload history"]').click()
+await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+check('reloading 550 commits keeps the full history and its selected commit',
+  (await count(page, '.git-row')) === 550 && (await cardText()).includes('History row 526'))
+await page.close()
+
 // 18. Coat review sheet: look-alike pairs side by side on three backgrounds, full and half size
 page = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2 })
 page.on('pageerror', (error) => errors.push(error.message))

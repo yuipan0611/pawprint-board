@@ -106,6 +106,8 @@ export function createGitPanel(options: { preferredProject: () => string | undef
   let projectId: string | undefined
   let commits: GitCommit[] = []
   let hasMore = false
+  let version: string | undefined
+  let needsReload = false
   let loading: 'projects' | 'history' | 'more' | null = null
   let problem: string | undefined
   /** The highlighted path's key. */
@@ -130,6 +132,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     const code = (error as { code?: string }).code
     if (code === 'unavailable') return 'Git history is not available here. Check that Git is installed and Pawprint Board is enabled.'
     if (code === 'capability_denied' || code === 'consent_required') return 'Pawprint Board needs permission to read your workspaces.'
+    if (code === 'conflict') return 'Git history changed. Reload history to continue.'
     return 'Could not read the Git history.'
   }
 
@@ -166,18 +169,42 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     loading = mode === 'more' ? 'more' : 'history'
     if (mode === 'reset') {
       commits = []
+      hasMore = false
+      version = undefined
+      needsReload = false
+      problem = undefined
       layout = undefined
       selected = undefined
       picked = undefined
     }
     render()
-    const skip = mode === 'more' ? commits.length : 0
-    const limit = mode === 'refresh' ? Math.min(500, Math.max(PAGE, commits.length)) : PAGE
+    const target = mode === 'refresh' ? Math.max(PAGE, commits.length) : PAGE
+    const offset = mode === 'more' ? commits.length : 0
+    const loaded: GitCommit[] = []
+    let nextVersion = mode === 'more' ? version : undefined
+    let more = false
     try {
-      const result = await plugin.request('git.history', { projectId: id, skip, limit }, { timeoutMs: 15000 })
-      if (token !== request) return
-      commits = mode === 'more' ? [...commits, ...result.commits] : result.commits
-      hasMore = result.hasMore
+      do {
+        const result = await plugin.request(
+          'git.history',
+          {
+            projectId: id,
+            skip: offset + loaded.length,
+            limit: Math.min(500, target - loaded.length),
+            ...(nextVersion === undefined ? {} : { version: nextVersion })
+          },
+          { timeoutMs: 15000 }
+        )
+        if (token !== request) return
+        loaded.push(...result.commits)
+        nextVersion = result.version
+        more = result.hasMore
+      } while (mode === 'refresh' && more && loaded.length < target)
+
+      commits = mode === 'more' ? [...commits, ...loaded] : loaded
+      hasMore = more
+      version = nextVersion
+      needsReload = false
       problem = undefined
       if (!anchors.has(id) && commits.length) anchors.set(id, commits[0].hash)
       layout = GG.layoutGraph(commits, { repo: id, coats, anchor: anchors.get(id) })
@@ -185,6 +212,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       if (picked && !commits.some((commit) => commit.hash === picked)) picked = undefined
     } catch (error) {
       if (token !== request) return
+      if ((error as { code?: string }).code === 'conflict') needsReload = true
       problem = explain(error)
     } finally {
       if (token === request) loading = null
@@ -207,7 +235,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
         const more = el('button', 'btn git-more')
         more.type = 'button'
         more.textContent = loading === 'more' ? 'Loading…' : 'Load earlier commits'
-        more.disabled = loading !== null
+        more.disabled = loading !== null || needsReload
         more.addEventListener('click', () => void loadHistory('more'))
         body.append(more)
       }
@@ -456,11 +484,14 @@ export function createGitPanel(options: { preferredProject: () => string | undef
   function pick(row: number) {
     const commit = layout?.commits[row]
     if (!layout || !commit) return
+    const pathIndex = layout.cells[row].path
+    const path = layout.paths.find((candidate) => candidate.index === pathIndex)
+    if (!path) return
     if (picked === commit.hash || (!picked && shownCommit()?.row === row)) {
       selected = undefined
       picked = undefined
     } else {
-      selected = layout.paths[layout.cells[row].path].key
+      selected = path.key
       picked = commit.hash
     }
     reveal = true

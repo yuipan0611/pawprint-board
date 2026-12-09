@@ -1,5 +1,10 @@
 // The few Node APIs the worker and its tests use. A trusted worker runs in a Node.js process, but
 // the plugin's type setup has no Node typings.
+declare module 'node:crypto' {
+  type Hash = { update(value: string): Hash; digest(encoding: 'hex'): string }
+  export function createHash(algorithm: 'sha256'): Hash
+}
+
 declare module 'node:child_process' {
   export function execFile(
     file: string,
