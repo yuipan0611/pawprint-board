@@ -3,12 +3,24 @@
 // with `git log`. Paths stay here; the editor only ever sees ids and names.
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { GitProject, WorktreeRow } from '../editor/protocol'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { MAX_LIMIT, isCommitHash, readCommit, readHistory } from './git'
-import { isOnThisComputer, withPawmcp } from './pawmcp-launch'
+import { configDefinesPawmcp, isOnThisComputer, withPawmcp } from './pawmcp-launch'
 
 /** PawMCP in the folder Orca installed or loaded this plugin from. */
 const PAWMCP_SCRIPT = fileURLToPath(new URL('../cli/pawmcp.ts', import.meta.url))
+
+/** Whether Codex's own config, for the person or for this workspace, already has a `pawprint`
+ *  server. Only the server's name is looked at; nothing from the files is kept. Orca may start
+ *  Codex with a home of its own (another account); that one is not read. */
+async function codexHasOwnPawmcp(workspacePath: string): Promise<boolean> {
+  const home = process.env.CODEX_HOME || `${homedir()}/.codex`
+  const files = [`${home}/config.toml`, `${workspacePath.replace(/\/+$/, '')}/.codex/config.toml`]
+  const texts = await Promise.all(files.map((file) => readFile(file, 'utf8').catch(() => '')))
+  return texts.some(configDefinesPawmcp)
+}
 
 type LocalProject = GitProject & { path: string }
 
@@ -58,7 +70,8 @@ export default function activate(orca: OrcaWorkerApi) {
     const command = withPawmcp(event.command, PAWMCP_SCRIPT, process.platform)
     if (!command) return
     const { workspaces } = await orca.host.call('workspace.list')
-    if (!isOnThisComputer(workspaces.find((workspace) => workspace.id === event.workspaceId))) return
+    const workspace = workspaces.find((candidate) => candidate.id === event.workspaceId)
+    if (!workspace || !isOnThisComputer(workspace) || (await codexHasOwnPawmcp(workspace.path))) return
     return next({ ...event, command })
   })
 

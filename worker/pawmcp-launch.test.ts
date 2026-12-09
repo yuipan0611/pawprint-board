@@ -1,6 +1,11 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import * as worker from './main'
-import { isOnThisComputer, shellWords, withPawmcp } from './pawmcp-launch'
+import { configDefinesPawmcp, isOnThisComputer, shellWords, withPawmcp } from './pawmcp-launch'
+
+// The hook reads Codex's own config; point it at an empty home so the machine's own never counts.
+process.env.CODEX_HOME = mkdtempSync(`${tmpdir()}/pawprint-codex-home-`)
 
 const SCRIPT = '/Users/mia/Library/Application Support/orca/plugins/yuipan0611.pawprint-board/abc/cli/pawmcp.ts'
 
@@ -58,6 +63,28 @@ test('treats only workspaces on this computer, outside WSL, as local', () => {
   assert.equal(isOnThisComputer(undefined), false)
 })
 
+test('finds a pawprint server in Codex config files, in each way TOML can write one', () => {
+  const defining = [
+    '[mcp_servers.pawprint]\ncommand = "node"',
+    '[ mcp_servers . "pawprint" ]\ncommand = "node"',
+    "[mcp_servers.'pawprint'.env]\nA = '1'",
+    'mcp_servers.pawprint.command = "node"',
+    '[mcp_servers]\npawprint = { command = "node" }',
+    '[mcp_servers]\npawprint.command = "node"',
+    'mcp_servers = { pawprint = { command = "node" } }'
+  ]
+  for (const text of defining) assert.equal(configDefinesPawmcp(`model = "x"\n${text}\n[desktop]\nx = 1`), true, text)
+  const other = [
+    '[mcp_servers.pawprint-old]\ncommand = "node"',
+    '[mcp_servers.node_repl]\nargs = ["pawprint"]',
+    '# [mcp_servers.pawprint]',
+    '[projects."/Users/mia/pawprint"]\ntrust_level = "trusted"',
+    'notes = "mcp_servers.pawprint.command = 1"',
+    ''
+  ]
+  for (const text of other) assert.equal(configDefinesPawmcp(text), false, text)
+})
+
 const workspaces = {
   workspaces: [
     { id: 'ws-local', kind: 'worktree', name: 'checkout', project: 'shop', projectId: 'p1', path: '/Users/mia/shop', branch: 'main', hostId: 'local' },
@@ -96,4 +123,27 @@ test('the launch hook leaves other agents, remote and unknown workspaces alone',
   }
   // Only the two Codex launches with a workspace needed the list.
   assert.equal(host.callsOf('workspace.list').length, 2)
+})
+
+test('the launch hook leaves Codex alone when its own config already has a pawprint server', async () => {
+  const project = mkdtempSync(`${tmpdir()}/pawprint-project-`)
+  const list = { workspaces: [{ ...workspaces.workspaces[0]!, path: project }], truncated: false }
+  const running = await mountWorker(worker, { host: mockHost({ results: { 'workspace.list': list } }) })
+  const fire = async () =>
+    ((await running.hooks.fire('agent.launch.before', launch('codex', 'ws-local'))) as { event: { command: string } }).event.command
+  assert.notEqual(await fire(), 'codex', 'nothing configured yet: PawMCP is added')
+
+  mkdirSync(`${project}/.codex`)
+  writeFileSync(`${project}/.codex/config.toml`, '[mcp_servers.pawprint]\ncommand = "node"\n')
+  assert.equal(await fire(), 'codex', "the workspace's own Codex config")
+
+  const home = process.env.CODEX_HOME
+  process.env.CODEX_HOME = mkdtempSync(`${tmpdir()}/pawprint-codex-home-`)
+  writeFileSync(`${process.env.CODEX_HOME}/config.toml`, '[mcp_servers.pawprint]\nargs = ["--allow", "/x"]\n')
+  writeFileSync(`${project}/.codex/config.toml`, '')
+  try {
+    assert.equal(await fire(), 'codex', "the person's own Codex config")
+  } finally {
+    process.env.CODEX_HOME = home
+  }
 })

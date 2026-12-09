@@ -2,7 +2,8 @@
 // path. Why: Orca hands `contributes.mcpServers` to agents as `node cli/pawmcp.ts` with no working
 // directory, so Codex looks for the file in the workspace and starts nothing (D09 record). Orca
 // adds its own `-c mcp_servers.*` after this hook and leaves out a server the command line already
-// names, so the whole server goes here, never only a `cwd`.
+// names, so the whole server goes here, never only a `cwd`. A `pawprint` server in Codex's own
+// config wins: `-c` would overwrite its command and arguments, so the launch is left alone then.
 
 export const PAWMCP_SERVER = 'pawprint'
 
@@ -83,4 +84,37 @@ type ListedWorkspace = { id: string; path: string; hostId: string | null }
 export function isOnThisComputer(workspace: ListedWorkspace | undefined): boolean {
   if (!workspace || (workspace.hostId !== 'local' && workspace.hostId !== null)) return false
   return !/^(?:\\\\wsl\.localhost\\|\\\\wsl\$\\|\/\/wsl\.localhost\/)/i.test(workspace.path)
+}
+
+/** A dotted TOML key with its quotes and spaces taken off each part. */
+function bareKey(key: string): string {
+  return key.split('.').map((part) => part.trim().replace(/^(["'])(.*)\1$/, '$2')).join('.')
+}
+
+/**
+ * Whether a Codex `config.toml` defines the `pawprint` server: a `[mcp_servers.pawprint]` table,
+ * a dotted `mcp_servers.pawprint.*` key, or `pawprint` inside an `mcp_servers` table or inline
+ * table. A line-by-line reading, not a TOML parser.
+ */
+export function configDefinesPawmcp(text: string): boolean {
+  const server = `mcp_servers.${PAWMCP_SERVER}`
+  const names = (key: string) => key === server || key.startsWith(`${server}.`)
+  let table = ''
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const header = /^\[\[?([^\]]+)\]\]?/.exec(line)
+    if (header) {
+      table = bareKey(header[1]!)
+      if (names(table)) return true
+      continue
+    }
+    const equals = line.indexOf('=')
+    if (equals <= 0) continue
+    const key = bareKey(line.slice(0, equals))
+    const full = table ? `${table}.${key}` : key
+    if (names(full)) return true
+    if (full === 'mcp_servers' && /(?:^|[{,\s])["']?pawprint["']?\s*[=.]/.test(line.slice(equals + 1))) return true
+  }
+  return false
 }

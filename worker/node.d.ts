@@ -23,10 +23,16 @@ declare module 'node:child_process' {
 }
 declare module 'node:fs' {
   export function mkdtempSync(prefix: string): string
+  export function mkdirSync(path: string, options?: { recursive?: boolean }): void
+  export function writeFileSync(path: string, data: string): void
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void
 }
 declare module 'node:os' {
   export function tmpdir(): string
+  export function homedir(): string
+}
+declare module 'node:fs/promises' {
+  export function readFile(path: string, encoding: 'utf8'): Promise<string>
 }
 declare module 'node:url' {
   export function fileURLToPath(url: string | URL): string
