@@ -438,7 +438,10 @@ export function createGitPanel(options: { preferredProject: () => string | undef
         () => details.set(key, 'failed')
       )
       .then(() => {
-        if (projectId === id && shownCommit()?.commit.hash === shown.commit.hash) render()
+        if (projectId !== id || shownCommit()?.commit.hash !== shown.commit.hash) return
+        // The card grows with the details, so keep the commit in view again.
+        reveal = true
+        render()
       })
   }
 
