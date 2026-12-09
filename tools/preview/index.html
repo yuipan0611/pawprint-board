@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Pawprint Board preview</title></head>
+<!doctype html><html><head><meta charset="utf-8"><title>Pawprint Board preview</title><link rel="icon" href="data:,"></head>
 <body><div id="root"></div>
 <script>
 // Stand-in for Orca's frame API: the document session, the worker bridge and the save dialog.
@@ -14,10 +14,22 @@ window.orca = {
     async get() { return { version: 1, readOnly: false, content: { kind: 'text', text } } },
     async session(opts) {
       let value = opts.decode({ kind: 'text', text })
+      let base = value // what the file holds; edits stay unsaved in this stand-in
+      const handlers = []
+      // An agent writing the file while the board is open: merge like Orca's session does.
+      window.__outsideWrite = (outsideText) => {
+        const outside = opts.decode({ kind: 'text', text: outsideText })
+        value = opts.merge(base, outside, value)
+        base = outside
+        handlers.forEach((handler) => handler(value))
+      }
+      window.__fileText = () => opts.encode(base).text
+      // Orca saves edits within about a second; this writes the open board to the file now.
+      window.__save = () => { base = value }
       return {
         get value() { return value }, readOnly: params.get('ro') === '1',
         change(next) { value = next; window.__changes.push(opts.encode(next).text) },
-        onReplace() { return { dispose() {} } }, async flush() {}, dispose() {}
+        onReplace(handler) { handlers.push(handler); return { dispose() {} } }, async flush() {}, dispose() {}
       }
     }
   },

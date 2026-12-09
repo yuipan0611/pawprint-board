@@ -166,13 +166,36 @@ export function newId(prefix: string, taken: Iterable<string>): string {
   }
 }
 
+const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz'
+
+/**
+ * A note id that two writers (the editor and an agent's CLI call) can create at the same time
+ * without colliding: `note-` plus 10 random base-36 characters (~51 bits). Ids already in a file,
+ * such as `note-1`, are never renamed.
+ */
+export function newNoteId(taken: Iterable<string>, random: (bytes: Uint8Array) => Uint8Array = fillRandom): string {
+  const used = new Set(taken)
+  for (;;) {
+    const bytes = random(new Uint8Array(10))
+    let id = 'note-'
+    for (const byte of bytes) id += ID_ALPHABET[byte % ID_ALPHABET.length]
+    if (!used.has(id)) return id
+  }
+}
+
+function fillRandom(bytes: Uint8Array): Uint8Array {
+  const fresh = new Uint8Array(bytes.length)
+  globalThis.crypto.getRandomValues(fresh)
+  return fresh
+}
+
 /** Adds a note centred on `center`. `pin: true` is the explicit "create and pin" choice. */
 export function addNote(
   board: Board,
   center: { x: number; y: number },
   options: { pin?: boolean; color?: string; text?: string } = {}
 ): { board: Board; id: string } {
-  const id = newId('note', board.items.map((item) => item.id))
+  const id = newNoteId(board.items.map((item) => item.id))
   const note: Item = {
     id,
     kind: 'note',
@@ -346,34 +369,151 @@ export function setBackground(board: Board, background: Background): Board {
   return { ...board, background }
 }
 
-/** Last writer wins per item and per edge, keyed by id; a deletion on either side sticks. */
-export function mergeBoards(base: Board, outside: Board, mine: Board): Board {
-  const mergeList = <T extends { id: string }>(b: T[], o: T[], m: T[]): T[] => {
+/** A note whose text both sides changed differently. The merged board keeps `outside` (the write
+ *  that already reached the file, usually an agent that was told it succeeded); `mine` is the
+ *  local draft the editor must keep recoverable. */
+export type TextConflict = { id: string; base: string; outside: string; mine: string }
+
+export type MergeResult = { board: Board; conflicts: TextConflict[] }
+
+const ITEM_FIELDS: readonly (readonly (keyof Item)[])[] = [
+  ['x', 'y', 'w', 'h'],
+  ['text'],
+  ['color'],
+  ['worktree'],
+  ['prUrl']
+]
+
+const pick = (item: Item | undefined, keys: readonly (keyof Item)[]) =>
+  JSON.stringify(item ? keys.map((key) => item[key] ?? null) : null)
+
+/** Field-level three-way merge of one item that exists in base, outside and mine. */
+function mergeItem(base: Item, outside: Item, mine: Item, conflicts: TextConflict[]): Item {
+  const merged: Item = { ...outside }
+  for (const keys of ITEM_FIELDS) {
+    const b = pick(base, keys)
+    const o = pick(outside, keys)
+    const m = pick(mine, keys)
+    if (m === b || m === o) continue // only outside changed, or both made the same change
+    if (o !== b && keys[0] === 'text') {
+      conflicts.push({ id: base.id, base: base.text ?? '', outside: outside.text ?? '', mine: mine.text ?? '' })
+      continue // both changed the text differently: the file keeps outside, mine is reported
+    }
+    for (const key of keys) {
+      if (mine[key] === undefined) delete merged[key]
+      else (merged as Record<string, unknown>)[key] = mine[key]
+    }
+  }
+  return merged
+}
+
+/**
+ * Three-way merge used when the file changes outside the editor (an agent's CLI or PawMCP call, a
+ * Git pull) while the editor holds its own changes.
+ * - Items merge field by field: position, text, color, worktree and PR link separately, so a moved
+ *   note keeps an agent's new text. Text changed differently on both sides keeps outside and is
+ *   returned in `conflicts` with both versions.
+ * - Items added on both sides are all kept. If both sides created the same old-style id with
+ *   different content, mine is given a fresh id (its lines and pin follow it).
+ * - An item deleted on one side stays deleted, unless the other side changed it: a change wins
+ *   over a deletion so reported work is not lost.
+ * - Pins merge per note: each side's pins and unpins are applied.
+ * - Edges merge as whole objects, last writer wins.
+ */
+export function mergeBoardsDetailed(base: Board, outside: Board, mine: Board): MergeResult {
+  const conflicts: TextConflict[] = []
+  const baseItems = new Map(base.items.map((item) => [item.id, item]))
+  const outsideItems = new Map(outside.items.map((item) => [item.id, item]))
+  const mineItems = new Map(mine.items.map((item) => [item.id, item]))
+  const changed = (a: Item | undefined, b: Item | undefined) => JSON.stringify(a) !== JSON.stringify(b)
+
+  // Same new id created on both sides with different content: rename mine before merging.
+  const renamed = new Map<string, string>()
+  const taken = new Set([...outsideItems.keys(), ...mineItems.keys(), ...baseItems.keys()])
+  for (const [id, item] of mineItems) {
+    const other = outsideItems.get(id)
+    if (!baseItems.has(id) && other && changed(other, item)) {
+      const fresh = item.kind === 'note' ? newNoteId(taken) : newId(item.kind === 'worktree' ? 'wt' : 'item', taken)
+      taken.add(fresh)
+      renamed.set(id, fresh)
+    }
+  }
+  const mineList = mine.items.map((item) => (renamed.has(item.id) ? { ...item, id: renamed.get(item.id) as string } : item))
+  const mineEdges = mine.edges.map((edge) => ({
+    ...edge,
+    from: renamed.get(edge.from) ?? edge.from,
+    to: renamed.get(edge.to) ?? edge.to
+  }))
+  const minePins = mine.pins.map((id) => renamed.get(id) ?? id)
+  const mineById = new Map(mineList.map((item) => [item.id, item]))
+
+  const items: Item[] = []
+  const order = [...new Set([...outside.items.map((item) => item.id), ...mineList.map((item) => item.id)])]
+  for (const id of order) {
+    const b = baseItems.get(id)
+    const o = outsideItems.get(id)
+    const m = mineById.get(id)
+    if (!b) {
+      const item = o ?? m
+      if (item) items.push(item)
+    } else if (o && m) {
+      items.push(mergeItem(b, o, m, conflicts))
+    } else if (o && changed(o, b)) {
+      items.push(o) // mine deleted it, outside changed it: keep outside's work
+    } else if (m && changed(m, b)) {
+      items.push(m)
+    }
+  }
+
+  const mergeEdges = (b: Edge[], o: Edge[], m: Edge[]): Edge[] => {
     const baseById = new Map(b.map((x) => [x.id, JSON.stringify(x)]))
     const outsideById = new Map(o.map((x) => [x.id, x]))
-    const mineById = new Map(m.map((x) => [x.id, x]))
-    const order = [...new Set([...o.map((x) => x.id), ...m.map((x) => x.id)])]
-    const result: T[] = []
-    for (const id of order) {
-      const inBase = baseById.has(id)
+    const mineEdgeById = new Map(m.map((x) => [x.id, x]))
+    const result: Edge[] = []
+    for (const id of new Set([...o.map((x) => x.id), ...m.map((x) => x.id)])) {
       const o1 = outsideById.get(id)
-      const m1 = mineById.get(id)
-      if (inBase && (!o1 || !m1)) continue
+      const m1 = mineEdgeById.get(id)
+      if (baseById.has(id) && (!o1 || !m1)) continue
       const mineChanged = m1 && JSON.stringify(m1) !== baseById.get(id)
-      const pick = mineChanged ? m1 : (o1 ?? m1)
-      if (pick) result.push(pick)
+      const chosen = mineChanged ? m1 : (o1 ?? m1)
+      if (chosen) result.push(chosen)
     }
     return result
   }
-  const pins = mine.pins.join() !== base.pins.join() ? mine.pins : outside.pins
-  return parseBoard(
+
+  const basePins = new Set(base.pins)
+  const outsidePins = new Set(outside.pins)
+  const minePinSet = new Set(minePins)
+  const outsideAdded = outside.pins.filter((id) => !basePins.has(id) && !minePinSet.has(id))
+  const pins = [
+    ...outsideAdded,
+    ...minePins.filter((id) => !(basePins.has(id) && !outsidePins.has(id)))
+  ]
+
+  const board = parseBoard(
     JSON.stringify({
       version: BOARD_VERSION,
       title: mine.title !== base.title ? mine.title : outside.title,
       background: mine.background !== base.background ? mine.background : outside.background,
-      items: mergeList(base.items, outside.items, mine.items),
-      edges: mergeList(base.edges, outside.edges, mine.edges),
+      items,
+      edges: mergeEdges(base.edges, outside.edges, mineEdges),
       pins
     })
   )
+  return { board, conflicts }
+}
+
+/** The merge Orca's document session calls; conflicts keep outside's text in the file. */
+export function mergeBoards(base: Board, outside: Board, mine: Board): Board {
+  return mergeBoardsDetailed(base, outside, mine).board
+}
+
+/**
+ * Undo and redo for one local edit that went from `from` to `to`, applied to the board as it is
+ * now. If nothing else changed the board since, this is exactly `to`. Otherwise only the fields
+ * that edit touched are reverted, so text an agent wrote in the meantime stays.
+ */
+export function revertEdit(current: Board, from: Board, to: Board): Board {
+  if (serializeBoard(current) === serializeBoard(from)) return to
+  return mergeBoards(from, current, to)
 }

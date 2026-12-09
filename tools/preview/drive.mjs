@@ -200,6 +200,147 @@ await page.waitForSelector('.popover p')
 check('without worker access the picker explains it and offers a manual card', (await page.locator('.popover').innerText()).includes('by hand'))
 await page.close()
 
+// Undo and redo should record only the local edit, even when a file update arrives before it ends.
+const twoNotes = JSON.parse(boards.example)
+const firstMemo = twoNotes.items.find((item) => item.id === 'note-1')
+twoNotes.items.push({ ...firstMemo, id: 'agent-note', x: firstMemo.x, y: firstMemo.y + 200, text: 'Agent status' })
+custom = JSON.stringify(twoNotes)
+page = await open('board=custom')
+await page.locator('[data-item="note-1"]').dblclick()
+const draft = page.locator('[data-item="note-1"] textarea')
+await draft.fill('Edited locally')
+const updatedNotes = structuredClone(twoNotes)
+const agentMemo = updatedNotes.items.find((item) => item.id === 'agent-note')
+agentMemo.text += '\nCheck completed'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(updatedNotes))
+await draft.press('Escape')
+await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
+const undoText = (await lastBoard(page)).items
+await page.locator('.zoombar button[title^="Redo"]').click()
+const redoText = (await lastBoard(page)).items
+check('undo and redo of a finished note edit keep an append received on another note during typing',
+  undoText.find((item) => item.id === 'note-1').text === firstMemo.text
+  && redoText.find((item) => item.id === 'note-1').text === 'Edited locally'
+  && [undoText, redoText].every((items) => items.find((item) => item.id === 'agent-note').text === agentMemo.text))
+await page.close()
+
+for (const cancel of [false, true]) {
+  page = await open()
+  const original = JSON.parse(boards.example)
+  const note = original.items.find((item) => item.id === 'note-1')
+  const before = { x: note.x, y: note.y }
+  const point = await center(page, '[data-item="note-1"]')
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.down()
+  await page.mouse.move(point.x + 115, point.y + 55, { steps: 5 })
+  note.text += '\nAgent write during drag'
+  await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(original))
+  if (cancel) await page.keyboard.press('Escape')
+  await page.mouse.up()
+  const display = () => page.locator('.item[data-item="note-1"]').evaluate((node) => ({
+    x: parseInt(node.style.left, 10), y: parseInt(node.style.top, 10), text: node.querySelector('.text').textContent
+  }))
+  const ended = await display()
+  if (!cancel) await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
+  const restored = await display()
+  check(cancel ? 'cancelling a drag preserves an append received mid-drag' : 'finishing and undoing a drag preserve an append received mid-drag',
+    (cancel || ended.x !== before.x) && restored.x === before.x && restored.y === before.y && restored.text === note.text)
+  await page.close()
+}
+
+// 16. an agent writes the open board (D04)
+page = await open()
+const fileBoard = JSON.parse(boards.example)
+const n1 = await center(page, '[data-item="note-1"]')
+await page.mouse.move(n1.x, n1.y)
+await page.mouse.down()
+await page.mouse.move(n1.x + 160, n1.y + 70, { steps: 6 })
+await page.mouse.up()
+const movedNote = (await lastBoard(page)).items.find((item) => item.id === 'note-1')
+const agentFile = structuredClone(fileBoard)
+agentFile.items.find((item) => item.id === 'note-1').text += '\nagent-result'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(agentFile))
+await page.waitForTimeout(100)
+let shown = await page.locator('[data-item="note-1"] .text').innerText()
+check('an agent append while a move is unsaved keeps the move and shows the agent text',
+  shown.includes('agent-result') && (await page.locator('.item[data-item="note-1"]').boundingBox()).x > n1.b.x + 100)
+await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
+await page.waitForTimeout(100)
+const undoneNote = (await lastBoard(page)).items.find((item) => item.id === 'note-1')
+check('undo after the agent write moves the note back and keeps the agent text',
+  undoneNote.x === fileBoard.items.find((item) => item.id === 'note-1').x && undoneNote.text.endsWith('agent-result') && movedNote.x !== undoneNote.x)
+
+const n1b = await center(page, '[data-item="note-1"]')
+await page.mouse.dblclick(n1b.x, n1b.y)
+await page.waitForSelector('[data-item="note-1"] textarea')
+check('double-clicking an existing note edits it instead of adding a new one', (await count(page, '.item.note')) === 1)
+await page.keyboard.press('End')
+await page.keyboard.type(' human-draft')
+const conflictFile = structuredClone(agentFile)
+conflictFile.items.find((item) => item.id === 'note-1').text = 'agent-version'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(conflictFile))
+await page.waitForSelector('.conflict')
+const panel = await page.locator('.conflict').innerText()
+check('a text conflict shows the file text and the draft side by side', panel.includes('agent-version') && panel.includes('human-draft'))
+check('the conflicted note closes its editor and shows the file text',
+  (await count(page, '[data-item="note-1"] textarea')) === 0 && (await page.locator('.item[data-item="note-1"] .text').innerText()) === 'agent-version')
+await page.screenshot({ path: `${shots}/16-conflict.png` })
+await page.locator('.conflict button', { hasText: 'Use my draft' }).click()
+await page.waitForTimeout(100)
+const restored = (await lastBoard(page)).items.find((item) => item.id === 'note-1').text
+check('"Use my draft" restores the draft as a normal edit and closes the panel',
+  restored.includes('human-draft') && (await count(page, '.conflict')) === 0)
+await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
+await page.waitForTimeout(100)
+check('undoing "Use my draft" brings back the agent text', (await lastBoard(page)).items.find((item) => item.id === 'note-1').text === 'agent-version')
+
+// What happened in Orca: the draft is already saved when the agent replaces the text.
+const n1c = await center(page, '.item[data-item="note-1"]')
+await page.mouse.dblclick(n1c.x, n1c.y)
+await page.waitForSelector('[data-item="note-1"] textarea')
+await page.keyboard.press('End')
+await page.keyboard.type(' saved-draft')
+await page.evaluate(() => window.__save())
+const savedFile = JSON.parse(await page.evaluate(() => window.__fileText()))
+savedFile.items.find((item) => item.id === 'note-1').text = 'agent-after-save'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(savedFile))
+await page.waitForSelector('.conflict')
+check('an outside rewrite of a note whose draft was already saved opens the conflict panel',
+  (await page.locator('.conflict').innerText()).includes('agent-after-save') && (await count(page, '[data-item="note-1"] textarea')) === 0)
+const changesBefore = await page.evaluate(() => window.__changes.length)
+await page.keyboard.type(' stray')
+check('typing after that cannot overwrite the outside text',
+  !(await page.evaluate((from) => window.__changes.slice(from).some((text) => text.includes('stray')), changesBefore))
+  && (await page.locator('.item[data-item="note-1"] .text').innerText()) === 'agent-after-save')
+const laterFile = JSON.parse(await page.evaluate(() => window.__fileText()))
+laterFile.items.find((item) => item.id === 'note-1').text = 'agent-after-save\nlater-append'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(laterFile))
+await page.waitForTimeout(100)
+check('the open conflict shows a later outside write as the file text', (await page.locator('.conflict').innerText()).includes('later-append'))
+const changesBeforeKeep = await page.evaluate(() => window.__changes.length)
+await page.locator('.conflict button', { hasText: 'Keep file text' }).click()
+await page.waitForTimeout(100)
+check('"Keep file text" closes the panel without writing an older snapshot',
+  (await count(page, '.conflict')) === 0
+  && (await page.evaluate((from) => window.__changes.slice(from).every((text) => text.includes('later-append')), changesBeforeKeep))
+  && (await page.locator('.item[data-item="note-1"] .text').innerText()).includes('later-append'))
+await page.close()
+
+// Dragging a note over the pinned-notes sidebar still ends as one saved, undoable move.
+page = await open()
+const n1d = await center(page, '.item[data-item="note-1"]')
+const side = await page.locator('.sidebar').boundingBox()
+await page.mouse.move(n1d.x, n1d.y)
+await page.mouse.down()
+await page.mouse.move(side.x + 40, n1d.y + 40, { steps: 8 })
+await page.mouse.up()
+await page.waitForTimeout(100)
+const draggedOver = (await lastBoard(page))?.items.find((item) => item.id === 'note-1')
+check('a drag that ends over the sidebar is saved and can be undone',
+  draggedOver && draggedOver.x !== JSON.parse(boards.example).items.find((item) => item.id === 'note-1').x
+  && !(await page.locator('.zoombar button[title="Undo (⌘Z)"]').isDisabled()))
+await page.close()
+
 // screenshots for the README: example board, note selected, three backgrounds
 for (const bg of ['paper', 'dark', 'white']) {
   custom = boards.example.replace('"background": "paper"', `"background": "${bg}"`)
