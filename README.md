@@ -121,6 +121,8 @@ node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 # or: node cli/pawmcp.ts --config ~/.config/pawprint/pawmcp.json   with {"boards": ["/abs/path/plan.worktree-board.json"]}
 ```
 
+Without `--allow` or `--config` it reads `~/.config/pawprint/pawmcp.json` (or the file named by `PAWMCP_CONFIG`). The installed plugin also lists PawMCP among Orca's MCP servers, but Orca 1.4.299 starts it for agents without the plugin folder as working directory, so agents don't get the tools yet ([D09 record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)). Until that is fixed, give your agent `cli/pawmcp.ts` by absolute path in its own MCP settings.
+
 ## Verification
 
 | What | How | Result |
@@ -130,7 +132,7 @@ node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 | Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 61 checks, plus a [coat review sheet](#coat-review) | Pass |
 | CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, stale locks, writes through a symlink, allow list and symlinks). `orca plugin test .` also runs these 21 | Pass (Linux, Node 22; macOS, Orca 1.4.299, Node 24) |
 | Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
-| Installed plugin with its MCP server | `orca plugin install`, an agent in Orca calling PawMCP | **Not run yet** |
+| Installed plugin with its MCP server | `orca plugin update` from `main`, `orca mcp list`, PawMCP started from the install folder (allow list, append, refusal), the installed editor reopening the board, Codex agents launched by Orca ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)) | **Partial** (macOS, Orca 1.4.299). Orca lists the server and PawMCP works from the install folder, but Orca starts it for agents without the plugin folder as working directory, so agents see no Pawprint tools |
 | Git history panel inside Orca | `orca plugin dev load` from a clean clone. `orca plugin dev request` ran `git.projects` and `git.history` in Orca's own worker process against the local projects (real `project.list`, paging, no paths or emails in the answers). `orca plugin shot --editor` captured the panel in Orca's frame drawing a real repository's history; `git.commit` also ran there on a real commit (changed files, no paths or emails; a short hash refused). `orca plugin shot --editor --act` then clicked inside Orca's frame: **Git** in the toolbar, a commit's message and a paw, each showing its card with the changed files read by the worker | Pass (macOS, Orca 1.4.299). Found and fixed: a calico arm beside a white one read as the same cat; the card hid a picked paw near the bottom of the panel |
 
 Not yet verified inside Orca: the approval prompt, real `workspace.list`/`workspace.open` results, the save dialog, ⌘S and reopening in a real tab, and pointer feel in Orca's frame.
