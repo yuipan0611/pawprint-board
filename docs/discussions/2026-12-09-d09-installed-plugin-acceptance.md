@@ -67,7 +67,7 @@ Node 在 stderr 印出 `MODULE_TYPELESS_PACKAGE_JSON` 警告：外掛沒有 `pac
 | 終端機（`--surface terminal`） | 命令列加上 `-c mcp_servers.pawprint.command='node' -c mcp_servers.pawprint.args=['cli/pawmcp.ts']`，**沒有工作目錄** | Codex 從 workspace 目錄啟動 `node cli/pawmcp.ts`，Node 回報找不到模組，agent 的工具清單裡沒有 pawprint |
 | 聊天（`--surface chat`） | 沒有 pawprint 伺服器 | agent 看不到 pawprint 工具 |
 
-原因：manifest 的 `args` 是相對於外掛根目錄的路徑，但 Orca 1.4.299 沒有把外掛根目錄當成工作目錄，也沒有把路徑展開成絕對路徑。Orca 的外掛撰寫說明仍把 MCP 伺服器列為「保留、尚不可建置」。
+終端機的啟動失敗是因為 manifest 指定相對路徑，但 Orca 1.4.299 沒有把外掛根目錄當成工作目錄，也沒有把路徑展開成絕對路徑。聊天介面的觀察只確認沒有收到 PawMCP 設定，沒有驗證原因相同。Orca 的外掛撰寫說明仍把 MCP 伺服器列為「保留、尚不可建置」。
 
 對照 Orca 原始碼（`stablyai/orca` main，`e4c96891`，2026-12-09 讀取）：
 
@@ -82,9 +82,9 @@ Node 在 stderr 印出 `MODULE_TYPELESS_PACKAGE_JSON` 警告：外掛沒有 `pac
 | `orca plugin validate .`、`orca plugin check .` | 通過 |
 | 不依賴原始碼工作目錄的 Orca 會話找得到命令 | Orca 列得出伺服器，但交給 agent 的命令解析不到檔案：**未通過** |
 | agent 看得到工具 | **未通過**（終端機與聊天都看不到） |
-| 追加後畫布更新 | 通過（從安裝位置啟動的 PawMCP 寫入，裝好的編輯器讀得到） |
+| 白板保持開啟時，追加後畫布即時更新 | 尚未驗證（此次在寫入後才開啟編輯器檢查） |
 | 未允許的板拒寫 | 通過，雜湊不變 |
-| 關閉重開後結果仍在 | 通過 |
+| 寫入後重新開啟白板，結果仍在 | 通過（從安裝位置啟動的 PawMCP 寫入，裝好的編輯器讀得到） |
 
 讓 agent 用到 PawMCP 的做法，待擁有者選擇：
 
