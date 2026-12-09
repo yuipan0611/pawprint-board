@@ -8,6 +8,7 @@ import * as G from './geometry'
 import type { Camera, Point } from './geometry'
 import * as M from './model'
 import type { Board, Edge, EdgeKind, Item, Side, TextConflict, WorktreeRef } from './model'
+import { createGitPanel } from './gitpanel'
 import { STYLES } from './styles'
 
 export type BoardDoc = {
@@ -34,6 +35,7 @@ const ICON = {
   arrow:
     '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5V1.5M2 4.5l3-3 3 3"/></svg>',
   note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/></svg>',
+  paw: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="5.5" cy="10" rx="2.2" ry="2.8"/><ellipse cx="9.5" cy="5.5" rx="2.2" ry="2.8"/><ellipse cx="14.5" cy="5.5" rx="2.2" ry="2.8"/><ellipse cx="18.5" cy="10" rx="2.2" ry="2.8"/><path d="M12 11.5c3.6 0 6.4 3.6 6.2 6.2-.2 2.8-3.6 2.4-6.2 2.4s-6 .4-6.2-2.4c-.2-2.6 2.6-6.2 6.2-6.2z"/></svg>',
   close: '×'
 }
 const SIDE_ROTATION: Record<Side, number> = { top: 0, right: 90, bottom: 180, left: 270 }
@@ -86,7 +88,12 @@ export function mountBoard(
     '<strong>An empty board</strong>Double-click to add a note, or add a worktree from the toolbar.<br>Select a card and drag one of its arrows to link it.'
   canvas.append(world, empty, overlay)
   const sidebar = el('aside', 'sidebar')
-  app.append(canvas, sidebar)
+  const gitPanel = createGitPanel({
+    preferredProject: () => board.items.find((item) => item.worktree?.project)?.worktree?.project,
+    onClose: () => toggleGit(false)
+  })
+  app.dataset.git = 'closed'
+  app.append(gitPanel.element, canvas, sidebar)
   root.append(app)
 
   const itemEls = new Map<string, HTMLElement>()
@@ -294,6 +301,12 @@ export function mountBoard(
   function zoomBy(factor: number, at?: Point) {
     const { w, h } = viewport()
     camera = G.zoomAt(camera, at ?? { x: w / 2, y: h / 2 }, camera.zoom * factor)
+    render()
+  }
+
+  function toggleGit(open = app.dataset.git !== 'open') {
+    app.dataset.git = open ? 'open' : 'closed'
+    if (open) gitPanel.show()
     render()
   }
 
@@ -901,6 +914,13 @@ export function mountBoard(
       bar.append(swatch)
     }
     bar.append(el('span', 'sep'), button('Export…', () => void exportCopy(), { title: 'Save a copy of this board to share' }))
+    bar.append(
+      button('Git', () => toggleGit(), {
+        html: `${ICON.paw}<span>Git</span>`,
+        title: 'Show or hide the Git history',
+        className: app.dataset.git === 'open' ? 'on' : ''
+      })
+    )
     bar.append(
       button('Pins', () => {
         app.dataset.sidebar = app.dataset.sidebar === 'closed' ? 'open' : 'closed'

@@ -8,7 +8,7 @@ Keep worktrees, notes and blockers in one place. The board is a plain `.worktree
 
 ![Design concept showing cat-paw Git branches, two worktrees, a selected sticky note with four arrows, and a pinned-notes sidebar](docs/design/pawprint-board/combined-canvas-concept.png)
 
-*Design concept showing how the planned cat-paw Git view could sit beside the worktree canvas. See the [working preview](#try-it) and the [design gallery](#design-gallery).*
+*Design concept for the cat-paw Git history beside the worktree canvas. The [Git history panel](#git-history) now implements it; see also the [design gallery](#design-gallery).*
 
 ## Install the development preview
 
@@ -23,10 +23,10 @@ Orca shows the access the plugin asks for before anything runs:
 | Access | Why |
 | --- | --- |
 | Custom editor for `.worktree-board.json` | Draws the board. It sees only the board file it opens. |
-| A plugin worker with **workspace read** | Lists your Git worktrees for the worktree picker (`workspace.list`). |
+| A plugin worker with **workspace read** | Lists your Git worktrees for the worktree picker (`workspace.list`) and your projects for the Git history panel (`project.list`). The worker reads each project's history with a read-only `git log`, and a picked commit's changed files with `git diff-tree`, on this computer. |
 | **Workspace write** | Shows a worktree when you press **Open** on its card (`workspace.open`). |
 
-Orca's workspace-write permission also covers renaming workspaces, hiding projects and running built-in commands. Pawprint Board calls only `workspace.list` and `workspace.open` ([worker/main.ts](worker/main.ts)). Approve the permissions in Orca to install this preview. Once the editor is enabled, example cards and manually added cards are available whenever the worktree picker is unavailable.
+Orca's workspace-write permission also covers renaming workspaces, hiding projects and running built-in commands. Pawprint Board calls only `workspace.list`, `project.list` and `workspace.open`, and runs the read-only commands `git log`, `git for-each-ref` and `git diff-tree` ([worker/main.ts](worker/main.ts), [worker/git.ts](worker/git.ts)). Paths stay in the worker; the board sees project names, branch names and commits. Approve the permissions in Orca to install this preview. Once the editor is enabled, example cards and manually added cards are available whenever the worktree picker is unavailable.
 
 ## Try it
 
@@ -64,6 +64,29 @@ Choose **Pawprint Board** in the **+** menu for an empty board.
 **Worktree** in the toolbar lists the Git worktrees Orca knows (needs the workspace access above). Pick one to add a card with its name, branch and project. **Open** on a selected card shows that worktree in Orca.
 
 Without that access, add a card by hand with a name and branch. It is marked **Not linked**. Example cards are marked **Example**. **Rebind** points any card at one of your worktrees and keeps its lines and PR link.
+
+### Git history
+
+**Git** in the toolbar opens the history panel on the left. Pick a project at the top; the panel shows that project's local branches, newest commit first, as cat paws:
+
+- Each line of history is a straight cat arm with a paw at the branch tip and the branch name beside it. Branches pointing into the middle of another line are named on their commit.
+- Each path keeps one of six coats (ginger tabby, gray tabby, black, white, tuxedo, calico), chosen from the repository and the full branch name. Neighbouring arms never get the same or a look-alike coat; with more than six branches, coats repeat on arms that are further apart.
+- White dots are commits. Gray lines join a merge to its other parent and a finished branch to the commit it started from.
+- Click a paw, an arm or a branch name to highlight that path and see its latest commit. Click a commit's message or its dot to see that commit instead. The card below the graph shows the message and its body, short hash, author, time, the branches and tags at that commit, and the files it changed (a merge lists what it brought into the line it was merged into). Click again or **×** to clear it.
+- With six or more columns the graph is drawn flat: no grain or pencil wobble and smaller dots. Coats and markings stay the same.
+- **Load earlier commits** adds the next 50. What is already drawn stays exactly where it was, markings included. If branch tips or tags change between pages, the panel asks you to reload. **↻** reloads the number of commits already shown, or up to 50 if fewer were shown, and keeps every coat.
+
+The panel reads only your local branches with `git log`, and a picked commit's changed files with `git diff-tree`, on this computer; it does not fetch, and projects on SSH hosts are not listed. Nothing from Git is written into the board file.
+
+![Git history panel beside the example board: cat-paw branches with fix/api-rate-limits highlighted and its latest commit's message and changed files shown](docs/screenshots/headless-preview-git.png)
+
+*Headless Chromium preview with a stand-in Orca host. The history and commit details come from a generated demo repository read by the worker's own Git code.*
+
+### Coat review
+
+The preview also builds a review sheet, as the [palette rules](docs/design/pawprint-board/git-graph-cat-paw-palette.md) ask: six paths side by side so every look-alike pair touches (calico/white, white/tuxedo, tuxedo/black, black/gray), on white, warm paper and dark, at full and half size, detailed and dense. It uses the panel's own drawing code.
+
+![Coat review sheet: six cat-paw coats side by side on white, paper and dark backgrounds, at 100% and 50%, detailed and dense](docs/screenshots/headless-preview-coat-review.png)
 
 ### Pull request links
 
@@ -103,11 +126,12 @@ node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 | What | How | Result |
 | --- | --- | --- |
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
-| Board model, geometry, worker, document sync | `orca plugin test .`: 39 tests (parse/serialize, persistence through Orca's mock editor host, field-level merge with an outside write, text conflicts, undo that keeps outside edits, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening) | Pass |
-| Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 41 checks | Pass |
+| Board model, geometry, worker, document sync | `orca plugin test .`: 59 tests (parse/serialize, persistence through Orca's mock editor host, field-level merge with an outside write, text conflicts, undo that keeps outside edits, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening, Git history read from a real temporary repository in pages and without paths, detection of branch changes between pages, cat-paw layout and coat rules, 10 commits extended to 100 with rows, coats and markings unchanged, one commit's body and changed files including renames and merges, flat drawing of crowded graphs) | Pass (macOS, Orca 1.4.299; 80 with the CLI tests below) |
+| Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 61 checks, plus a [coat review sheet](#coat-review) | Pass |
 | CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, stale locks, writes through a symlink, allow list and symlinks). `orca plugin test .` also runs these 21 | Pass (Linux, Node 22; macOS, Orca 1.4.299, Node 24) |
 | Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
 | Installed plugin with its MCP server | `orca plugin install`, an agent in Orca calling PawMCP | **Not run yet** |
+| Git history panel inside Orca | `orca plugin dev load` from a clean clone. `orca plugin dev request` ran `git.projects` and `git.history` in Orca's own worker process against the local projects (real `project.list`, paging, no paths or emails in the answers). `orca plugin shot --editor` captured the panel in Orca's frame drawing a real repository's history; `git.commit` also ran there on a real commit (changed files, no paths or emails; a short hash refused). `orca plugin shot --editor --act` then clicked inside Orca's frame: **Git** in the toolbar, a commit's message and a paw, each showing its card with the changed files read by the worker | Pass (macOS, Orca 1.4.299). Found and fixed: a calico arm beside a white one read as the same cat; the card hid a picked paw near the bottom of the panel |
 
 Not yet verified inside Orca: the approval prompt, real `workspace.list`/`workspace.open` results, the save dialog, ⌘S and reopening in a real tab, and pointer feel in Orca's frame.
 
@@ -135,15 +159,17 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 | `editor/model.ts` | Board format and every edit, as pure functions |
 | `editor/geometry.ts` | Camera, link arrows, snapping and line paths |
 | `editor/app.ts`, `editor/styles.ts` | The canvas UI |
+| `editor/gitgraph.ts` | Git history layout: columns, paths, coats and markings, as pure functions |
+| `editor/gitpanel.ts` | The Git history panel and its SVG drawing (`graphMarkup`) |
 | `editor/sync.ts` | Document session with Orca, merging by item id |
-| `worker/main.ts` | Lists and opens worktrees; nothing else |
+| `worker/main.ts`, `worker/git.ts` | Lists and opens worktrees, lists local Git projects, reads their history with `git log`, checks refs between pages with `git for-each-ref`, and reads changed files with `git diff-tree` |
 | `cli/` | `pawprint` CLI, PawMCP stdio server, and their shared board write layer |
 | `test/` | Node tests for the CLI and PawMCP (`node --test test/*.test.ts`) |
 | `fixtures/` | Empty and example board templates |
 
 ## Not in this preview
 
-- The cat-paw Git history view ([design notes](docs/design/pawprint-board/README.md)) is the next increment.
+- The Git history shows local branches only: no remote branches, no fetch. Commit details list changed files, not the diff itself.
 - No GitHub or CI sync for PRs, no cloud sync, no multi-user editing.
 - Note resizing and multi-select.
 

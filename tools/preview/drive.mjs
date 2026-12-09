@@ -2,7 +2,7 @@
 // Usage: node drive.mjs <out from build.mjs> <repo> <path to an existing playwright-core> <shots dir>
 // Exits 1 if any check fails.
 import http from 'node:http'
-import { readFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, mkdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { extname, join } from 'node:path'
 const [site, repo, pwPath, shots] = process.argv.slice(2)
@@ -13,17 +13,26 @@ const boards = {
   empty: readFileSync(`${repo}/fixtures/empty.worktree-board.json`, 'utf8')
 }
 let custom = ''
+// The Git panel reads a real repository's history, built here and read with the worker's own code.
+const { makeDemoRepo } = await import(join(repo, 'tools/preview/demo-repo.ts'))
+const { readCommit, readHistory } = await import(join(repo, 'worker/git.ts'))
+const demoRepo = makeDemoRepo()
+const gitHistory = (await readHistory(demoRepo, { skip: 0, limit: 500 })).commits
+const gitDetails = {}
+for (const commit of gitHistory) gitDetails[commit.hash] = await readCommit(demoRepo, commit.hash)
+rmSync(demoRepo, { recursive: true, force: true })
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x')
   if (url.pathname === '/') {
     const text = url.searchParams.get('board') === 'custom' ? custom : boards[url.searchParams.get('board') ?? 'example']
-    const html = readFileSync(join(site, 'index.html'), 'utf8').replace('<script>', `<script>window.__BOARD_TEXT__=${JSON.stringify(text)};`)
+    const html = readFileSync(join(site, 'index.html'), 'utf8').replace('<script>', `<script>window.__BOARD_TEXT__=${JSON.stringify(text)};window.__GIT_HISTORY__=${JSON.stringify(gitHistory)};window.__GIT_DETAILS__=${JSON.stringify(gitDetails)};`)
     res.writeHead(200, { 'content-type': 'text/html' }).end(html)
     return
   }
   try {
     const body = readFileSync(join(site, url.pathname))
-    res.writeHead(200, { 'content-type': extname(url.pathname) === '.js' ? 'text/javascript' : 'text/plain' }).end(body)
+    const type = { '.js': 'text/javascript', '.html': 'text/html' }[extname(url.pathname)] ?? 'text/plain'
+    res.writeHead(200, { 'content-type': type }).end(body)
   } catch { res.writeHead(404).end() }
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -339,6 +348,193 @@ const draggedOver = (await lastBoard(page))?.items.find((item) => item.id === 'n
 check('a drag that ends over the sidebar is saved and can be undone',
   draggedOver && draggedOver.x !== JSON.parse(boards.example).items.find((item) => item.id === 'note-1').x
   && !(await page.locator('.zoombar button[title="Undo (⌘Z)"]').isDisabled()))
+await page.close()
+
+// 17. Git history with cat paws
+page = await open('board=example&gitpage=10')
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+await page.waitForSelector('.git-row')
+check('the Git button opens the history panel with a project picker and paws',
+  (await page.locator('.gitpanel select option').allInnerTexts()).join() === 'demo-shop' && (await count(page, '.paw')) > 0)
+check('the first page shows 10 commits and offers older ones', (await count(page, '.git-row')) === 10 && (await count(page, '.git-more')) === 1)
+// Everything drawn inside the first 10 rows: dots, arms' coats and every marking segment.
+const snapshot = () => page.evaluate(() => {
+  const limit = 64 + 9 * 40
+  const dots = [...document.querySelectorAll('.git-graph .dot')].slice(0, 10).map((dot) => `${dot.getAttribute('cx')},${dot.getAttribute('cy')}`)
+  const marks = {}
+  for (const arm of document.querySelectorAll('.git-graph .arm')) {
+    for (const mark of arm.querySelectorAll('[data-seg]')) {
+      const box = mark.getBBox()
+      if (box.y + box.height > limit) continue
+      const key = `${arm.dataset.key}|${arm.dataset.coat}|${mark.dataset.seg}`
+      ;(marks[key] ??= []).push(mark.outerHTML)
+    }
+  }
+  return { dots, marks }
+})
+const first10 = await snapshot()
+await page.locator('.gitpanel').screenshot({ path: `${shots}/17-git-10.png` })
+for (let i = 0; i < 9 && (await count(page, '.git-more')); i++) {
+  await page.locator('.git-more').click()
+  await page.waitForFunction((rows) => document.querySelectorAll('.git-row').length > rows, (i + 1) * 10)
+}
+const first100 = await snapshot()
+await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
+await page.locator('.gitpanel').screenshot({ path: `${shots}/17-git-100-top.png` })
+await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 1500 })
+await page.locator('.gitpanel').screenshot({ path: `${shots}/17-git-100-middle.png` })
+const markKeys = Object.keys(first10.marks)
+check('loading up to 100 commits keeps the first 10 rows, coats and markings identical',
+  (await count(page, '.git-row')) === 100 && JSON.stringify(first100.dots) === JSON.stringify(first10.dots) && markKeys.length > 0 &&
+  markKeys.every((key) => JSON.stringify(first100.marks[key]) === JSON.stringify(first10.marks[key])),
+  `${markKeys.length} marked segments compared`)
+const armCoats = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.git-graph .arm')].map((arm) => [arm.dataset.key, arm.dataset.coat])))
+const coatsBefore = await armCoats()
+await page.locator('.gitpanel button[title="Reload history"]').click()
+await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+const coatsAfter = await armCoats()
+check('reloading keeps every path\'s coat', Object.keys(coatsAfter).length > 0 && Object.entries(coatsAfter).every(([key, coat]) => coatsBefore[key] === coat))
+await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
+// Pick the path by its paw, then later by its name beside the paw's row.
+const fixPaw = page.locator('.git-graph .paw').filter({ has: page.locator('title', { hasText: 'fix/api-rate-limits' }) })
+await fixPaw.click()
+const gitCard = await page.locator('.git-card').innerText()
+check('clicking a paw highlights its path and shows its latest commit',
+  gitCard.includes('fix/api-rate-limits') && gitCard.includes('Add rate-limit budget') && (await count(page, '.git-graph .arm.dim')) > 0 &&
+  (await count(page, '.git-graph .paw.on .ring')) === 1, gitCard.replace(/\n/g, ' / '))
+await page.locator('.git-graph .paw.on').click()
+check('clicking the paw again clears the highlight', (await count(page, '.git-card')) === 0 && (await count(page, '.git-graph .dim')) === 0)
+// Pick commits by their message and by their dot: the card shows the message body and changed files.
+const cardText = () => page.locator('.git-card').evaluate((node) => node.textContent)
+await page.locator('.git-row .t', { hasText: 'Add rate-limit budget' }).first().click()
+await page.waitForSelector('.git-files li')
+const budgetCard = await cardText()
+check('clicking a commit message shows its body and changed files',
+  budgetCard.includes('Each shop gets a budget per minute.') && budgetCard.includes('2 changed files') && budgetCard.includes('budget.ts') &&
+  budgetCard.includes('fix/api-rate-limits') && (await count(page, '.git-row.on')) === 1 && (await count(page, '.git-graph .dot.on')) === 1,
+  budgetCard)
+await page.locator('.gitpanel').screenshot({ path: `${shots}/17-git-commit.png` })
+await page.locator('.git-row .t', { hasText: /^Merge / }).first().click()
+await page.waitForFunction(() => /changed file/.test(document.querySelector('.git-card')?.textContent ?? ''))
+const mergeCard = await cardText()
+check('a merge commit is marked and lists what it brought in', mergeCard.includes('merge') && (await count(page, '.git-files li')) > 0, mergeCard)
+const dotRow = await page.locator('.git-graph .dot').nth(6).getAttribute('data-row')
+await page.locator('.git-graph .dot').nth(6).click()
+check('clicking a commit dot picks the same commit as its message',
+  (await page.locator('.git-row.on').getAttribute('data-row')) === dotRow && (await count(page, '.git-card')) === 1)
+await page.locator('.git-row.on .t').click()
+check('picking the same commit again clears the highlight', (await count(page, '.git-card')) === 0 && (await count(page, '.git-row.on')) === 0)
+// A commit at the bottom of the list stays in view when the card opens below it.
+// It must be a commit not read yet, so its card first says "Reading" and then grows with the details;
+// a shorter window leaves the card little room.
+await page.setViewportSize({ width: 1280, height: 560 })
+const lastVisible = await page.evaluate(() => {
+  const read = window.__requests.filter((r) => r.name === 'git.commit').map((r) => r.input.hash.slice(0, 7))
+  const box = document.querySelector('.git-scroll').getBoundingClientRect()
+  const rows = [...document.querySelectorAll('.git-row')].filter((row) =>
+    row.getBoundingClientRect().bottom <= box.bottom && !read.some((hash) => row.querySelector('.t').title.includes(hash)))
+  return rows.at(-1).dataset.row
+})
+await page.locator(`.git-row[data-row="${lastVisible}"] .t`).click()
+await page.waitForFunction(() => /changed file/.test(document.querySelector('.git-card')?.textContent ?? ''))
+check('a commit picked at the bottom of the list stays in view above the card', await page.evaluate(() => {
+  const box = document.querySelector('.git-scroll').getBoundingClientRect()
+  const row = document.querySelector('.git-row.on').getBoundingClientRect()
+  return row.top >= box.top && row.bottom <= box.bottom
+}), `row ${lastVisible}`)
+await page.locator('.git-row.on .t').click()
+await page.setViewportSize({ width: 1280, height: 760 })
+await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
+const requested = (await page.evaluate(() => window.__requests)).filter((r) => r.name === 'git.commit').map((r) => r.input.hash)
+check('each commit\'s details are read only once', requested.length >= 2 && new Set(requested).size === requested.length, `${requested.length} requests`)
+await page.locator('.git-branch', { hasText: 'fix/api-rate-limits' }).first().click()
+for (const bg of ['paper', 'white', 'dark']) {
+  await page.locator(`.toolbar button[title="${bg === 'paper' ? 'Warm paper' : bg === 'white' ? 'White' : 'Dark'} background"]`).click()
+  await page.waitForTimeout(80)
+  await page.screenshot({ path: `${shots}/17-git-${bg}.png` })
+}
+const lineColor = await page.evaluate(() => getComputedStyle(document.querySelector('.gitpanel')).getPropertyValue('--paw-line').trim())
+check('on the dark background outlines turn light and coats keep their colours',
+  lineColor === '#d8cec2' && (await page.locator('.git-graph .arm rect[fill]').first().getAttribute('fill')).startsWith('#'))
+await page.locator('.gitpanel button[title="Hide Git history"]').click()
+check('the history panel hides again', !(await page.locator('.gitpanel').isVisible()))
+await page.close()
+page = await open('board=example&noworker=1')
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+check('without worker access the history panel explains why', (await page.locator('.gitpanel .git-status').innerText()).includes('not available'))
+await page.close()
+
+// A pending merge parent occupies a lane before a separate branch appears on the first page.
+page = await open('board=example&gitpage=2')
+await page.evaluate(() => {
+  const commit = (n, subject, parents = []) => ({
+    hash: String(n).padStart(40, '0'), parents, subject, refs: [], author: 'Mia', time: 1700000000
+  })
+  const main = commit(1, 'Main parent')
+  const feature = commit(2, 'Feature parent')
+  const other = commit(3, 'Separate branch')
+  const merge = commit(4, 'Merge feature', [main.hash, feature.hash])
+  other.refs = ['refs/heads/separate']
+  window.__GIT_HISTORY__ = [merge, other, feature, main]
+  window.__GIT_DETAILS__[other.hash] = { hash: other.hash, body: '', files: [], filesTotal: 0 }
+})
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+await page.locator('.git-row[data-row="1"] .t').click()
+const separateCommit = (await cardText()).includes('Separate branch')
+await page.locator('.git-graph .dot[data-row="1"]').click()
+check('a commit remains selectable after a pending merge lane', separateCommit && (await count(page, '.git-card')) === 0)
+await page.evaluate(() => {
+  window.__GIT_VERSION__ = 'advanced'
+  const [tip] = window.__GIT_HISTORY__
+  window.__GIT_HISTORY__.unshift({ ...tip, hash: '5'.padStart(40, '0'), subject: 'New tip', parents: [tip.hash] })
+})
+await page.locator('.git-more').click()
+await page.locator('.git-problem').waitFor()
+check('a changed history preserves the current rows and asks for reload',
+  (await count(page, '.git-row')) === 2 && await page.locator('.git-more').isDisabled()
+  && (await page.locator('.git-problem').innerText()).includes('Reload history'))
+await page.locator('.gitpanel button[title="Reload history"]').click()
+await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+check('reloading after a branch moves shows the new tip and clears the warning',
+  (await page.locator('.git-row .t').first().innerText()) === 'New tip' && (await count(page, '.git-problem')) === 0)
+await page.close()
+
+page = await open()
+await page.evaluate(() => {
+  const hash = (n) => n.toString(16).padStart(40, '0')
+  window.__GIT_HISTORY__ = Array.from({ length: 550 }, (_, row) => ({
+    hash: hash(550 - row), parents: row === 549 ? [] : [hash(549 - row)],
+    subject: `History row ${row + 1}`, refs: row ? [] : ['refs/heads/main'], author: 'Mia', time: 1700000000
+  }))
+  const picked = window.__GIT_HISTORY__[525]
+  window.__GIT_DETAILS__[picked.hash] = { hash: picked.hash, body: '', files: [], filesTotal: 0 }
+})
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+for (let rows = 50; rows < 550; rows += 50) {
+  await page.locator('.git-more').evaluate((button) => button.click())
+  await page.waitForFunction((expected) => document.querySelectorAll('.git-row').length === expected, rows + 50)
+}
+await page.locator('.git-row[data-row="525"] .t').evaluate((button) => button.click())
+await page.locator('.gitpanel button[title="Reload history"]').click()
+await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+check('reloading 550 commits keeps the full history and its selected commit',
+  (await count(page, '.git-row')) === 550 && (await cardText()).includes('History row 526'))
+await page.close()
+
+// 18. Coat review sheet: look-alike pairs side by side on three backgrounds, full and half size
+page = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2 })
+page.on('pageerror', (error) => errors.push(error.message))
+await page.goto(`${base}coat-review.html`)
+await page.waitForSelector('body[data-ready="true"]')
+const review = await page.evaluate(() => [...document.querySelectorAll('.cell')].map((cell) => ({
+  dense: cell.dataset.dense === 'true',
+  filtered: cell.querySelectorAll('.arms [filter], .paws [filter]').length,
+  coats: [...cell.querySelectorAll('.arm')].map((arm) => arm.dataset.coat).join()
+})))
+check('the coat review draws 12 sheets; dense ones have no grain or pencil filters, detailed ones do',
+  review.length === 12 && review.every((cell) => (cell.dense ? cell.filtered === 0 : cell.filtered > 0)) &&
+  review.every((cell) => cell.coats === 'calico,white,tuxedo,black,gray,ginger'), JSON.stringify(review[0]))
+await page.screenshot({ path: `${shots}/18-coat-review.png`, fullPage: true })
 await page.close()
 
 // screenshots for the README: example board, note selected, three backgrounds

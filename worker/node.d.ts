@@ -1,0 +1,31 @@
+// The few Node APIs the worker and its tests use. A trusted worker runs in a Node.js process, but
+// the plugin's type setup has no Node typings.
+declare module 'node:crypto' {
+  type Hash = { update(value: string): Hash; digest(encoding: 'hex'): string }
+  export function createHash(algorithm: 'sha256'): Hash
+}
+
+declare module 'node:child_process' {
+  export function execFile(
+    file: string,
+    args: readonly string[],
+    options: {
+      cwd?: string
+      signal?: AbortSignal
+      timeout?: number
+      maxBuffer?: number
+      windowsHide?: boolean
+      env?: Record<string, string | undefined>
+    },
+    callback: (error: Error | null, stdout: string, stderr: string) => void
+  ): unknown
+  export function execFileSync(file: string, args: readonly string[], options?: { cwd?: string; env?: Record<string, string | undefined> }): unknown
+}
+declare module 'node:fs' {
+  export function mkdtempSync(prefix: string): string
+  export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void
+}
+declare module 'node:os' {
+  export function tmpdir(): string
+}
+declare const process: { env: Record<string, string | undefined> }
