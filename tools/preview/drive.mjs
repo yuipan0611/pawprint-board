@@ -376,6 +376,21 @@ check('clicking a commit dot picks the same commit as its message',
   (await page.locator('.git-row.on').getAttribute('data-row')) === dotRow && (await count(page, '.git-card')) === 1)
 await page.locator('.git-row.on .t').click()
 check('picking the same commit again clears the highlight', (await count(page, '.git-card')) === 0 && (await count(page, '.git-row.on')) === 0)
+// A commit at the bottom of the list stays in view when the card opens below it.
+const lastVisible = await page.evaluate(() => {
+  const box = document.querySelector('.git-scroll').getBoundingClientRect()
+  const rows = [...document.querySelectorAll('.git-row')].filter((row) => row.getBoundingClientRect().bottom <= box.bottom)
+  return rows.at(-1).dataset.row
+})
+await page.locator(`.git-row[data-row="${lastVisible}"] .t`).click()
+await page.waitForSelector('.git-card')
+check('a commit picked at the bottom of the list stays in view above the card', await page.evaluate(() => {
+  const box = document.querySelector('.git-scroll').getBoundingClientRect()
+  const row = document.querySelector('.git-row.on').getBoundingClientRect()
+  return row.top >= box.top && row.bottom <= box.bottom
+}), `row ${lastVisible}`)
+await page.locator('.git-row.on .t').click()
+await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
 const requested = (await page.evaluate(() => window.__requests)).filter((r) => r.name === 'git.commit').map((r) => r.input.hash)
 check('each commit\'s details are read only once', requested.length >= 2 && new Set(requested).size === requested.length, `${requested.length} requests`)
 await page.locator('.git-branch', { hasText: 'fix/api-rate-limits' }).first().click()

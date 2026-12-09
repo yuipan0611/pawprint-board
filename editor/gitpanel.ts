@@ -113,6 +113,8 @@ export function createGitPanel(options: { preferredProject: () => string | undef
   /** The picked commit's hash; without one the card shows the highlighted path's latest commit. */
   let picked: string | undefined
   let layout: GG.GitLayout | undefined
+  /** Scroll the shown commit into view on the next render: set when the user picks something. */
+  let reveal = false
   let request = 0
   const anchors = new Map<string, string>()
   const coats = new Map<string, number>()
@@ -231,6 +233,10 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     if (card) element.append(card)
     body.scrollTop = scrollTop
     body.scrollLeft = scrollLeft
+    if (reveal) {
+      reveal = false
+      revealShown(body)
+    }
     if (card) loadDetail()
   }
 
@@ -406,6 +412,16 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     return card
   }
 
+  /** Keeps the picked commit (and the paw above a path's latest commit) visible above the card. */
+  function revealShown(body: HTMLElement) {
+    const shown = shownCommit()
+    if (!shown) return
+    const top = (shown.row === shown.path.rows[0] ? GG.pawY(shown.row) - 20 : GG.rowY(shown.row) - GG.ROW_H / 2) - 8
+    const bottom = GG.rowY(shown.row) + GG.ROW_H / 2 + 8
+    if (top < body.scrollTop) body.scrollTop = Math.max(0, top)
+    else if (bottom > body.scrollTop + body.clientHeight) body.scrollTop = bottom - body.clientHeight
+  }
+
   /** Reads the shown commit's details once, then draws them if it is still shown. */
   function loadDetail() {
     const plugin = bridge()
@@ -429,6 +445,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
   function select(key: string | undefined) {
     selected = key === selected && !picked ? undefined : key
     picked = undefined
+    reveal = true
     render()
   }
 
@@ -443,6 +460,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       selected = layout.paths[layout.cells[row].path].key
       picked = commit.hash
     }
+    reveal = true
     render()
   }
 
