@@ -3,7 +3,24 @@
 // with `git log`. Paths stay here; the editor only ever sees ids and names.
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { GitProject, WorktreeRow } from '../editor/protocol'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { MAX_LIMIT, isCommitHash, readCommit, readHistory } from './git'
+import { codexConfigFiles, configDefinesPawmcp, isOnThisComputer, withPawmcp } from './pawmcp-launch'
+
+/** PawMCP in the folder Orca installed or loaded this plugin from. */
+const PAWMCP_SCRIPT = fileURLToPath(new URL('../cli/pawmcp.ts', import.meta.url))
+
+/** Whether Codex's own config, the person's or a project's at or above this workspace, already
+ *  has a `pawprint` server. Only the server's name is looked at; nothing from the files is kept.
+ *  Orca may start Codex with a home of its own (another account); that one is not read. */
+async function codexHasOwnPawmcp(workspacePath: string): Promise<boolean> {
+  const home = process.env.CODEX_HOME || `${homedir()}/.codex`
+  const files = codexConfigFiles(workspacePath, home)
+  const texts = await Promise.all(files.map((file) => readFile(file, 'utf8').catch(() => '')))
+  return texts.some(configDefinesPawmcp)
+}
 
 type LocalProject = GitProject & { path: string }
 
@@ -46,6 +63,18 @@ async function localGitProjects(orca: OrcaWorkerApi): Promise<{ projects: LocalP
 }
 
 export default function activate(orca: OrcaWorkerApi) {
+  // Codex terminals on this computer get PawMCP by its absolute path (why: pawmcp-launch.ts).
+  // Decides from the command first, so most launches never wait for the workspace list.
+  orca.hooks.on('agent.launch.before', async (event, next) => {
+    if (event.agent !== 'codex' || !event.workspaceId) return
+    const command = withPawmcp(event.command, PAWMCP_SCRIPT, process.platform)
+    if (!command) return
+    const { workspaces } = await orca.host.call('workspace.list')
+    const workspace = workspaces.find((candidate) => candidate.id === event.workspaceId)
+    if (!workspace || !isOnThisComputer(workspace) || (await codexHasOwnPawmcp(workspace.path))) return
+    return next({ ...event, command })
+  })
+
   orca.panels.handle('worktrees.list', async () => {
     const result = await orca.host.call('workspace.list')
     const worktrees: WorktreeRow[] = result.workspaces
