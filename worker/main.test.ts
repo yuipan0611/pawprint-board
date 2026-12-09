@@ -3,7 +3,7 @@ import * as worker from './main'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { parseLog, parseRefs } from './git'
+import { parseLog, parseNameStatus, parseRefs } from './git'
 
 const list = {
   workspaces: [
@@ -141,6 +141,89 @@ test('an empty repository has no history', async () => {
     execFileSync('git', ['init', '-q'], { cwd: dir })
     const running = await mountWorker(worker, { host: gitHost(dir) })
     assert.deepEqual(await running.request('git.history', { projectId: 'p-shop' }), { projectId: 'p-shop', commits: [], hasMore: false })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// ---- Commit details ------------------------------------------------------------------------------
+
+/** A repo with files: a first commit with a body, a rename on a branch, a commit on main, a merge. */
+function makeFileRepo(): { dir: string; hashes: Record<string, string> } {
+  const dir = mkdtempSync(`${tmpdir()}/pawprint-git-`)
+  const git = (...args: string[]) =>
+    String(execFileSync('git', ['-c', 'user.name=Mia', '-c', 'user.email=mia@example.com', '-c', 'commit.gpgsign=false',
+      '-c', 'core.hooksPath=/dev/null', '-c', 'init.defaultBranch=main', ...args], { cwd: dir })).trim()
+  const write = (name: string, text: string) => execFileSync('sh', ['-c', 'mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"', 'sh', name, text], { cwd: dir })
+  git('init', '-q')
+  write('readme.md', 'hello')
+  write('src 頁/cart.ts', 'export {}')
+  git('add', '-A')
+  git('commit', '-q', '-m', 'Start checkout', '-m', 'Why: the shop needs a cart.\nSecond line.')
+  const start = git('rev-parse', 'HEAD')
+  git('checkout', '-q', '-b', 'feat/rename')
+  git('mv', 'readme.md', 'guide.md')
+  write('src 頁/cart.ts', 'export const cart = 1')
+  git('commit', '-q', '-am', 'Rename the guide')
+  const rename = git('rev-parse', 'HEAD')
+  git('checkout', '-q', 'main')
+  write('pay.ts', 'pay')
+  git('add', 'pay.ts')
+  git('commit', '-q', '-m', 'Add payment')
+  git('merge', '-q', '--no-ff', '--no-edit', '-m', 'Merge the guide', 'feat/rename')
+  const merge = git('rev-parse', 'HEAD')
+  return { dir, hashes: { start, rename, merge } }
+}
+
+test('parses changed files, including renames and spaces', () => {
+  assert.deepEqual(parseNameStatus('R100\0a.txt\0b.txt\0M\0src 頁/x.ts\0A\0new.md\0D\0old.md\0'), [
+    { status: 'R', path: 'b.txt', from: 'a.txt' },
+    { status: 'M', path: 'src 頁/x.ts' },
+    { status: 'A', path: 'new.md' },
+    { status: 'D', path: 'old.md' }
+  ])
+  assert.deepEqual(parseNameStatus(''), [])
+})
+
+test('reads a commit body and its changed files, without the repo path or email', async () => {
+  const { dir, hashes } = makeFileRepo()
+  try {
+    const running = await mountWorker(worker, { host: gitHost(dir) })
+    type Detail = { hash: string; body: string; files: { status: string; path: string; from?: string }[]; filesTotal: number }
+    const start = (await running.request('git.commit', { projectId: 'p-shop', hash: hashes.start })) as Detail
+    assert.equal(start.body, 'Why: the shop needs a cart.\nSecond line.')
+    assert.deepEqual(start.files, [{ status: 'A', path: 'readme.md' }, { status: 'A', path: 'src 頁/cart.ts' }])
+    assert.equal(start.filesTotal, 2)
+
+    const rename = (await running.request('git.commit', { projectId: 'p-shop', hash: hashes.rename })) as Detail
+    assert.equal(rename.body, '')
+    assert.deepEqual(rename.files, [
+      { status: 'R', path: 'guide.md', from: 'readme.md' },
+      { status: 'M', path: 'src 頁/cart.ts' }
+    ])
+
+    // A merge shows what it brought into the line it was merged into.
+    const merge = (await running.request('git.commit', { projectId: 'p-shop', hash: hashes.merge })) as Detail
+    assert.deepEqual(merge.files.map((file) => file.path), ['guide.md', 'src 頁/cart.ts'])
+
+    const text = JSON.stringify([start, rename, merge])
+    assert.ok(!text.includes(dir))
+    assert.ok(!text.includes('mia@example.com'))
+    assert.equal(running.refusals.length, 0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('refuses malformed, unknown and remote commit requests', async () => {
+  const { dir, hashes } = makeFileRepo()
+  try {
+    const running = await mountWorker(worker, { host: gitHost(dir) })
+    await assert.rejects(running.request('git.commit', { projectId: 'p-shop', hash: hashes.start.slice(0, 7) }))
+    await assert.rejects(running.request('git.commit', { projectId: 'p-shop', hash: '--output=/tmp/x' }))
+    await assert.rejects(running.request('git.commit', { projectId: 'p-shop', hash: 'f'.repeat(40) }))
+    await assert.rejects(running.request('git.commit', { projectId: 'p-remote', hash: hashes.start }))
+    await assert.rejects(running.request('git.commit', { projectId: '', hash: hashes.start }))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

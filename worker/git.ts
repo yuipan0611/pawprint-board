@@ -1,12 +1,17 @@
-// Reads a project's local branch history with the `git` command. Read-only: `git log` with fixed
-// arguments, no shell, no pager, signatures off. Nothing here returns a path.
+// Reads a project's local branch history and one commit's details with the `git` command.
+// Read-only: `git log` and `git diff-tree` with fixed arguments, no shell, no pager, signatures off.
+// Nothing here returns the repository's path or an email address.
 import { execFile } from 'node:child_process'
-import type { GitCommit } from '../editor/protocol'
+import type { GitCommit, GitCommitDetail, GitFileChange } from '../editor/protocol'
 
 const FIELD = '\x1f'
 const RECORD = '\x1e'
 const FORMAT = '%H%x1f%P%x1f%D%x1f%an%x1f%at%x1f%s%x1e'
 export const MAX_LIMIT = 500
+/** Changed files returned for one commit; `filesTotal` still counts them all. */
+export const MAX_FILES = 300
+/** Characters of a commit message body returned. */
+export const MAX_BODY = 8000
 const TIMEOUT_MS = 10_000
 
 export function logArgs(skip: number, limit: number): string[] {
@@ -48,15 +53,40 @@ export function parseLog(output: string): GitCommit[] {
   return commits
 }
 
-export function readHistory(
-  repoPath: string,
-  options: { skip: number; limit: number; signal?: AbortSignal }
-): Promise<{ commits: GitCommit[]; hasMore: boolean }> {
-  const { skip, limit, signal } = options
+/** A full commit hash: SHA-1 or SHA-256. */
+export function isCommitHash(value: unknown): value is string {
+  return typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)
+}
+
+/** `git diff-tree -z --name-status` output → changes. Renames and copies carry the old path. */
+export function parseNameStatus(output: string): GitFileChange[] {
+  const parts = output.split('\0')
+  const files: GitFileChange[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const token = parts[i]
+    if (!/^[ACDMRTUX][0-9]*$/.test(token)) continue
+    const status = token[0] as GitFileChange['status']
+    if (status === 'R' || status === 'C') {
+      const from = parts[i + 1]
+      const path = parts[i + 2]
+      if (from === undefined || path === undefined) break
+      files.push({ status, path, from })
+      i += 2
+    } else {
+      const path = parts[i + 1]
+      if (path === undefined) break
+      files.push({ status, path })
+      i += 1
+    }
+  }
+  return files
+}
+
+function runGit(repoPath: string, args: string[], signal: AbortSignal | undefined, failure: string): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       'git',
-      logArgs(skip, limit),
+      args,
       {
         cwd: repoPath,
         signal,
@@ -68,13 +98,58 @@ export function readHistory(
       (error, stdout) => {
         if (error) {
           const missing = (error as { code?: unknown }).code === 'ENOENT'
-          const message = missing ? 'Git is not installed or not on PATH.' : 'Git could not read this project.'
+          const message = missing ? 'Git is not installed or not on PATH.' : failure
           reject(Object.assign(new Error(message), { code: missing ? 'unavailable' : 'action_failed' }))
           return
         }
-        const commits = parseLog(String(stdout))
-        resolve({ commits: commits.slice(0, limit), hasMore: commits.length > limit })
+        resolve(String(stdout))
       }
     )
   })
+}
+
+export async function readHistory(
+  repoPath: string,
+  options: { skip: number; limit: number; signal?: AbortSignal }
+): Promise<{ commits: GitCommit[]; hasMore: boolean }> {
+  const { skip, limit, signal } = options
+  const commits = parseLog(await runGit(repoPath, logArgs(skip, limit), signal, 'Git could not read this project.'))
+  return { commits: commits.slice(0, limit), hasMore: commits.length > limit }
+}
+
+/**
+ * One commit's message body and the files it changed. A merge is compared with its first parent,
+ * the line it was merged into; the first commit is compared with an empty tree.
+ */
+export async function readCommit(
+  repoPath: string,
+  hash: string,
+  options: { signal?: AbortSignal } = {}
+): Promise<Omit<GitCommitDetail, 'projectId'>> {
+  if (!isCommitHash(hash)) throw Object.assign(new Error('hash must be a full commit hash'), { code: 'invalid_params' })
+  const failure = 'Git could not read that commit.'
+  const head = await runGit(
+    repoPath,
+    ['-c', 'log.showSignature=false', 'log', '-1', '--no-color', '--format=%P%x00%b', hash, '--'],
+    options.signal,
+    failure
+  )
+  const split = head.indexOf('\0')
+  const parents = (split < 0 ? head : head.slice(0, split)).trim().split(' ').filter(Boolean)
+  const body = split < 0 ? '' : head.slice(split + 1).replace(/\s+$/, '')
+  const diff = await runGit(
+    repoPath,
+    parents.length
+      ? ['-c', 'core.quotePath=false', 'diff-tree', '-r', '-z', '-M', '--no-color', '--name-status', parents[0], hash]
+      : ['-c', 'core.quotePath=false', 'diff-tree', '-r', '-z', '-M', '--no-color', '--name-status', '--no-commit-id', '--root', hash],
+    options.signal,
+    failure
+  )
+  const files = parseNameStatus(diff)
+  return {
+    hash,
+    body: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY)}…` : body,
+    files: files.slice(0, MAX_FILES),
+    filesTotal: files.length
+  }
 }

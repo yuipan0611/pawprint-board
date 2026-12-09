@@ -3,7 +3,7 @@
 // with `git log`. Paths stay here; the editor only ever sees ids and names.
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { GitProject, WorktreeRow } from '../editor/protocol'
-import { MAX_LIMIT, readHistory } from './git'
+import { MAX_LIMIT, isCommitHash, readCommit, readHistory } from './git'
 
 type LocalProject = GitProject & { path: string }
 
@@ -82,5 +82,14 @@ export default function activate(orca: OrcaWorkerApi) {
     if (!project) throw invalid('no Git project on this computer has that id')
     const { commits, hasMore } = await readHistory(project.path, { skip, limit, signal: context?.signal })
     return { projectId, commits, hasMore }
+  })
+
+  orca.panels.handle('git.commit', async (input, context) => {
+    const projectId = typeof input?.projectId === 'string' ? input.projectId : ''
+    if (!projectId) throw invalid('projectId is required')
+    if (!isCommitHash(input?.hash)) throw invalid('hash must be a full commit hash')
+    const project = (await localGitProjects(orca)).projects.find((candidate) => candidate.id === projectId)
+    if (!project) throw invalid('no Git project on this computer has that id')
+    return { projectId, ...(await readCommit(project.path, input.hash, { signal: context?.signal })) }
   })
 }

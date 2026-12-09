@@ -185,7 +185,6 @@ button { font: inherit; color: inherit; }
 .gitpanel select { height: 26px; max-width: 150px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 6px;
   background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
 .git-scroll { flex: 1; overflow: auto; position: relative; }
-.git-scroll.with-card { padding-bottom: 120px; }
 .git-canvas { position: relative; }
 .git-graph { position: absolute; left: 0; top: 0; overflow: hidden; }
 .git-graph .link { fill: none; stroke: var(--link); stroke-width: 1.6; stroke-linecap: round; }
@@ -194,6 +193,8 @@ button { font: inherit; color: inherit; }
 .git-graph .arm, .git-graph .paw { cursor: pointer; }
 .git-graph .dim { opacity: 0.28; }
 .git-graph .ring { fill: none; stroke: var(--accent); stroke-width: 2; }
+.git-graph .dot { cursor: pointer; }
+.git-graph .dot.on { stroke: var(--accent); stroke-width: 2.4; }
 .git-branch { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 128px; padding: 0 8px 0 5px;
   border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
   font-size: 11.5px; line-height: 18px; cursor: pointer; }
@@ -203,17 +204,32 @@ button { font: inherit; color: inherit; }
 .git-row { position: absolute; right: 10px; height: 22px; display: flex; align-items: center; gap: 6px; font-size: 12.5px;
   color: var(--text); white-space: nowrap; overflow: hidden; }
 .git-row.dim { color: var(--muted); opacity: 0.6; }
-.git-row .t { overflow: hidden; text-overflow: ellipsis; }
+.git-row .t { min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.git-row .t:hover { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.git-row.on .t { color: var(--accent); font-weight: 600; }
 .git-ref { flex: none; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
   color: var(--muted); font: 10.5px/16px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .git-status { padding: 10px 14px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .git-more { margin: 4px 12px 16px; border: 1px solid var(--border); }
-.git-card { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 10px 12px; border-radius: 10px;
+.git-card { flex: none; max-height: 46%; overflow: auto; margin: 0 10px 10px; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--shadow); font-size: 12.5px; }
 .git-card-head { display: flex; align-items: center; gap: 8px; }
 .git-card-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-coat { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--paw-line); flex: none; }
 .git-card-label { margin-top: 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-.git-card-subject { margin-top: 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-card-subject { margin-top: 2px; font-weight: 600; overflow-wrap: anywhere; }
 .git-card-meta { margin-top: 2px; color: var(--muted); font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.git-card-refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.git-card-body { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; color: var(--text); }
+.git-card-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.git-files { list-style: none; margin: 4px 0 0; padding: 0; }
+.git-files li { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 1px 0; white-space: nowrap; }
+.git-file-status { flex: none; width: 14px; text-align: center; border-radius: 3px; color: var(--muted);
+  font: 600 10.5px/15px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); }
+.git-files li[data-status="A"] .git-file-status { color: #5d7f4f; }
+.git-files li[data-status="D"] .git-file-status { color: var(--accent); }
+.pb[data-bg="dark"] .git-files li[data-status="A"] .git-file-status { color: #a3c48f; }
+.git-file-name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
+.git-file-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
 `

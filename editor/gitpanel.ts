@@ -1,9 +1,10 @@
-// The Git history panel beside the board: a project picker, the cat-paw graph and the latest commit
-// of the path you pick. It reads history through the worker and keeps no Git data in the board
-// file. Coats and the markings' reference row stay for as long as the board is open.
+// The Git history panel beside the board: a project picker, the cat-paw graph and the details of
+// the commit you pick (a paw picks its path's latest commit). It reads history through the worker
+// and keeps no Git data in the board file. Coats and the markings' reference row stay for as long
+// as the board is open.
 
 import './protocol'
-import type { GitCommit, GitProject } from './protocol'
+import type { GitCommit, GitCommitDetail, GitFileChange, GitProject } from './protocol'
 import * as GG from './gitgraph'
 
 export type GitPanel = {
@@ -13,6 +14,8 @@ export type GitPanel = {
 }
 
 const PAGE = 50
+/** From this many columns the graph drops the grain and pencil wobble and draws smaller dots. */
+export const DENSE_COLUMNS = 6
 
 const PAW_FILL = 'M-11 9C-15 5-16-6-10.5-11.5C-6-16 6-16 10.5-11.5C16-6 15 5 11 9L11 16L-11 16Z'
 const PAW_LINE = 'M-11 9C-15 5-16-6-10.5-11.5C-6-16 6-16 10.5-11.5C16-6 15 5 11 9'
@@ -33,6 +36,70 @@ const DEFS =
   '<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="grain"/></feMerge></filter>' +
   '</defs>'
 
+/**
+ * The graph's SVG content: links, arms with their coats and markings, commit dots and paws.
+ * `path` highlights one path and dims the rest; `row` marks one commit. A dense graph is drawn
+ * flat: no grain, no pencil wobble, smaller dots. Coats and markings stay the same.
+ */
+export function graphMarkup(graph: GG.GitLayout, options: { path?: number; row?: number; dense?: boolean } = {}): string {
+  const { path: selectedPath, row: selectedRow, dense = false } = options
+  const dim = (pathIndex: number) => (selectedPath !== undefined && selectedPath !== pathIndex ? ' dim' : '')
+  const grain = dense ? '' : ' filter="url(#pbg-grain)"'
+  const pencil = dense ? '' : ' filter="url(#pbg-pencil)"'
+
+  const parts: string[] = [DEFS, '<g class="links">']
+  for (const link of graph.links) {
+    const lit = selectedPath === undefined || link.paths.includes(selectedPath)
+    parts.push(`<path class="link${lit ? '' : ' dim'}" d="${GG.linkPath(link, graph)}"/>`)
+  }
+  parts.push('</g><g class="arms">')
+  for (const path of graph.paths) {
+    const coat = GG.COATS[path.coat]
+    const { top, bottom } = GG.armSpan(path, graph)
+    const x = GG.colX(path.col) - GG.ARM_W / 2
+    const rect = `x="${x}" y="${top}" width="${GG.ARM_W}" height="${bottom - top}" rx="${GG.ARM_W / 2}"`
+    parts.push(`<g class="arm${dim(path.index)}" data-path="${path.index}" data-coat="${coat.id}" data-key="${escapeAttr(path.key)}">`)
+    parts.push(`<clipPath id="pbg-clip-${path.index}"><rect ${rect}/></clipPath>`)
+    parts.push(`<g clip-path="url(#pbg-clip-${path.index})"${grain}><rect ${rect} fill="${coat.base}"/>`)
+    if (coat.id === 'tuxedo') {
+      parts.push(`<ellipse cx="${GG.colX(path.col)}" cy="${top + 14}" rx="${GG.ARM_W * 0.8}" ry="20" fill="${coat.marks[0]}"/>`)
+    }
+    for (const { segment, top: segmentTop } of GG.armSegments(path, graph)) {
+      for (const mark of GG.segmentMarks(path.coat, path.key, segment)) {
+        const cx = round(GG.colX(path.col) + mark.x)
+        const cy = round(segmentTop + mark.y)
+        const turn = mark.angle ? ` transform="rotate(${mark.angle} ${cx} ${cy})"` : ''
+        parts.push(
+          mark.kind === 'stripe'
+            ? `<rect data-seg="${segment}" x="${round(cx - mark.w / 2)}" y="${round(cy - mark.h / 2)}" width="${round(mark.w)}" height="${round(mark.h)}" rx="${round(mark.h / 2)}" fill="${mark.color}"${turn}/>`
+            : `<ellipse data-seg="${segment}" cx="${cx}" cy="${cy}" rx="${round(mark.w / 2)}" ry="${round(mark.h / 2)}" fill="${mark.color}"${turn}/>`
+        )
+      }
+    }
+    parts.push(`</g><rect class="line"${pencil} ${rect}/></g>`)
+  }
+  parts.push('</g><g class="dots">')
+  graph.cells.forEach((cell, row) => {
+    const on = row === selectedRow ? ' on' : ''
+    parts.push(`<circle class="dot${dim(cell.path)}${on}" data-row="${row}" cx="${GG.colX(cell.col)}" cy="${GG.rowY(row)}" r="${on ? 6 : dense ? 3.6 : 4.6}"/>`)
+  })
+  parts.push('</g><g class="paws">')
+  for (const path of graph.paths) {
+    const coat = GG.COATS[path.coat]
+    const on = selectedPath === path.index
+    parts.push(
+      `<g class="paw${dim(path.index)}${on ? ' on' : ''}" data-path="${path.index}" transform="translate(${GG.colX(path.col)} ${GG.pawY(path.rows[0])})">` +
+        `<path d="${PAW_FILL}" fill="${coat.paw}"${grain}/>` +
+        `<path class="line" d="${PAW_LINE}"${pencil}/>` +
+        `<g fill="${coat.pads}">${PADS}</g>` +
+        (on ? '<circle class="ring" r="18.5"/>' : '') +
+        `<title>${escapeText(path.name ?? 'Merged branch')} · ${coat.name}</title></g>`
+    )
+  }
+  parts.push('</g>')
+  return parts.join('')
+}
+
 export function createGitPanel(options: { preferredProject: () => string | undefined; onClose: () => void }): GitPanel {
   let started = false
   let projects: GitProject[] | undefined
@@ -41,11 +108,16 @@ export function createGitPanel(options: { preferredProject: () => string | undef
   let hasMore = false
   let loading: 'projects' | 'history' | 'more' | null = null
   let problem: string | undefined
+  /** The highlighted path's key. */
   let selected: string | undefined
+  /** The picked commit's hash; without one the card shows the highlighted path's latest commit. */
+  let picked: string | undefined
   let layout: GG.GitLayout | undefined
   let request = 0
   const anchors = new Map<string, string>()
   const coats = new Map<string, number>()
+  /** Commit details by project and hash, read once each. */
+  const details = new Map<string, GitCommitDetail | 'loading' | 'failed'>()
 
   const element = el('section', 'gitpanel')
   element.setAttribute('aria-label', 'Git history')
@@ -94,6 +166,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       commits = []
       layout = undefined
       selected = undefined
+      picked = undefined
     }
     render()
     const skip = mode === 'more' ? commits.length : 0
@@ -107,6 +180,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       if (!anchors.has(id) && commits.length) anchors.set(id, commits[0].hash)
       layout = GG.layoutGraph(commits, { repo: id, coats, anchor: anchors.get(id) })
       if (selected && !layout.paths.some((path) => path.key === selected)) selected = undefined
+      if (picked && !commits.some((commit) => commit.hash === picked)) picked = undefined
     } catch (error) {
       if (token !== request) return
       problem = explain(error)
@@ -154,12 +228,10 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       body.prepend(status)
     }
     const card = renderCard()
-    if (card) {
-      element.append(card)
-      body.classList.add('with-card')
-    }
+    if (card) element.append(card)
     body.scrollTop = scrollTop
     body.scrollLeft = scrollLeft
+    if (card) loadDetail()
   }
 
   function renderHeader(): HTMLElement {
@@ -196,57 +268,10 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     const labelsRight = Math.max(...graph.commits.map((_, row) => GG.labelX(graph, row)))
     const height = GG.rowY(rows - 1) + GG.ROW_H
     const selectedPath = graph.paths.find((path) => path.key === selected)
+    const shown = shownCommit()
+    const pickedRow = picked && shown ? shown.row : undefined
     const dim = (pathIndex: number) => (selectedPath && selectedPath.index !== pathIndex ? ' dim' : '')
-
-    const parts: string[] = [DEFS, '<g class="links">']
-    for (const link of graph.links) {
-      const lit = !selectedPath || link.paths.includes(selectedPath.index)
-      parts.push(`<path class="link${lit ? '' : ' dim'}" d="${GG.linkPath(link, graph)}"/>`)
-    }
-    parts.push('</g><g class="arms">')
-    for (const path of graph.paths) {
-      const coat = GG.COATS[path.coat]
-      const { top, bottom } = GG.armSpan(path, graph)
-      const x = GG.colX(path.col) - GG.ARM_W / 2
-      const rect = `x="${x}" y="${top}" width="${GG.ARM_W}" height="${bottom - top}" rx="${GG.ARM_W / 2}"`
-      parts.push(`<g class="arm${dim(path.index)}" data-path="${path.index}" data-coat="${coat.id}" data-key="${escapeAttr(path.key)}">`)
-      parts.push(`<clipPath id="pbg-clip-${path.index}"><rect ${rect}/></clipPath>`)
-      parts.push(`<g clip-path="url(#pbg-clip-${path.index})" filter="url(#pbg-grain)"><rect ${rect} fill="${coat.base}"/>`)
-      if (coat.id === 'tuxedo') {
-        parts.push(`<ellipse cx="${GG.colX(path.col)}" cy="${top + 14}" rx="${GG.ARM_W * 0.8}" ry="20" fill="${coat.marks[0]}"/>`)
-      }
-      for (const { segment, top: segmentTop } of GG.armSegments(path, graph)) {
-        for (const mark of GG.segmentMarks(path.coat, path.key, segment)) {
-          const cx = round(GG.colX(path.col) + mark.x)
-          const cy = round(segmentTop + mark.y)
-          const turn = mark.angle ? ` transform="rotate(${mark.angle} ${cx} ${cy})"` : ''
-          parts.push(
-            mark.kind === 'stripe'
-              ? `<rect data-seg="${segment}" x="${round(cx - mark.w / 2)}" y="${round(cy - mark.h / 2)}" width="${round(mark.w)}" height="${round(mark.h)}" rx="${round(mark.h / 2)}" fill="${mark.color}"${turn}/>`
-              : `<ellipse data-seg="${segment}" cx="${cx}" cy="${cy}" rx="${round(mark.w / 2)}" ry="${round(mark.h / 2)}" fill="${mark.color}"${turn}/>`
-          )
-        }
-      }
-      parts.push(`</g><rect class="line" filter="url(#pbg-pencil)" ${rect}/></g>`)
-    }
-    parts.push('</g><g class="dots">')
-    graph.cells.forEach((cell, row) => {
-      parts.push(`<circle class="dot${dim(cell.path)}" cx="${GG.colX(cell.col)}" cy="${GG.rowY(row)}" r="4.6"/>`)
-    })
-    parts.push('</g><g class="paws">')
-    for (const path of graph.paths) {
-      const coat = GG.COATS[path.coat]
-      const on = selectedPath?.index === path.index
-      parts.push(
-        `<g class="paw${dim(path.index)}${on ? ' on' : ''}" data-path="${path.index}" transform="translate(${GG.colX(path.col)} ${GG.pawY(path.rows[0])})">` +
-          `<path d="${PAW_FILL}" fill="${coat.paw}" filter="url(#pbg-grain)"/>` +
-          `<path class="line" d="${PAW_LINE}" filter="url(#pbg-pencil)"/>` +
-          `<g fill="${coat.pads}">${PADS}</g>` +
-          (on ? '<circle class="ring" r="18.5"/>' : '') +
-          `<title>${escapeText(path.name ?? 'Merged branch')} · ${coat.name}</title></g>`
-      )
-    }
-    parts.push('</g>')
+    const dense = graph.columns >= DENSE_COLUMNS
 
     const canvas = el('div', 'git-canvas')
     // Wide enough for the arms and a short label; labels use whatever width the panel has.
@@ -257,8 +282,14 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     svg.setAttribute('width', String(graphWidth))
     svg.setAttribute('height', String(height))
     svg.setAttribute('viewBox', `0 0 ${graphWidth} ${height}`)
-    svg.innerHTML = parts.join('')
+    svg.classList.toggle('dense', dense)
+    svg.innerHTML = graphMarkup(graph, { path: selectedPath?.index, row: pickedRow, dense })
     svg.addEventListener('click', (event) => {
+      const dot = (event.target as Element).closest('[data-row]')
+      if (dot) {
+        pick(Number(dot.getAttribute('data-row')))
+        return
+      }
       const hit = (event.target as Element).closest('[data-path]')
       if (!hit) return
       const path = graph.paths.find((candidate) => candidate.index === Number(hit.getAttribute('data-path')))
@@ -268,7 +299,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
 
     const tips = new Map(graph.paths.map((path) => [path.rows[0], path]))
     graph.commits.forEach((commit, row) => {
-      const line = el('div', `git-row${dim(graph.cells[row].path)}`)
+      const line = el('div', `git-row${dim(graph.cells[row].path)}${row === pickedRow ? ' on' : ''}`)
       line.dataset.row = String(row)
       line.style.left = `${GG.labelX(graph, row)}px`
       line.style.top = `${GG.rowY(row) - 11}px`
@@ -294,21 +325,33 @@ export function createGitPanel(options: { preferredProject: () => string | undef
           line.append(chip)
         }
       }
-      const text = el('span', 't')
+      const text = el('button', 't')
+      text.type = 'button'
       text.textContent = commit.subject || '(no message)'
-      line.title = `${commit.subject}\n${commit.hash.slice(0, 7)} · ${commit.author}`
+      text.title = `${commit.subject}\n${commit.hash.slice(0, 7)} · ${commit.author}`
+      text.addEventListener('click', () => pick(row))
       line.append(text)
       canvas.append(line)
     })
     return canvas
   }
 
-  function renderCard(): HTMLElement | undefined {
+  /** The commit the card shows: the picked one, or the highlighted path's latest. */
+  function shownCommit(): { commit: GitCommit; row: number; path: GG.GitPath } | undefined {
     const path = layout?.paths.find((candidate) => candidate.key === selected)
     if (!layout || !path) return undefined
-    const commit = layout.commits[path.rows[0]]
+    const pickedRow = picked ? layout.commits.findIndex((commit) => commit.hash === picked) : -1
+    const row = pickedRow >= 0 && layout.cells[pickedRow].path === path.index ? pickedRow : path.rows[0]
+    return { commit: layout.commits[row], row, path }
+  }
+
+  function renderCard(): HTMLElement | undefined {
+    const shown = shownCommit()
+    if (!shown || !projectId) return undefined
+    const { commit, row, path } = shown
     const coat = GG.COATS[path.coat]
     const card = el('div', 'git-card')
+    card.setAttribute('aria-label', 'Commit details')
     const head = el('div', 'git-card-head')
     const swatch = el('span', 'git-coat')
     swatch.style.background = coat.base
@@ -317,18 +360,89 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     name.textContent = path.name ?? 'Merged branch'
     head.append(swatch, name, iconButton('×', 'Clear the highlight', () => select(undefined)))
     const label = el('div', 'git-card-label')
-    label.textContent = 'Latest commit'
+    label.textContent = row === path.rows[0] ? 'Latest commit' : 'Commit'
+    if (commit.parents.length > 1) label.textContent += ' · merge'
     const subject = el('div', 'git-card-subject')
     subject.textContent = commit.subject || '(no message)'
     const meta = el('div', 'git-card-meta')
+    const date = new Date(commit.time * 1000)
     meta.textContent = `${commit.hash.slice(0, 7)} · ${commit.author} · ${ago(commit.time)}`
-    meta.title = new Date(commit.time * 1000).toLocaleString()
+    meta.title = `${commit.hash}\n${date.toLocaleString()}`
     card.append(head, label, subject, meta)
+
+    const names = commit.refs.filter((ref) => ref.startsWith('refs/heads/') || ref.startsWith('refs/tags/'))
+    if (names.length) {
+      const refs = el('div', 'git-card-refs')
+      for (const ref of names) {
+        const chip = el('span', 'git-ref')
+        chip.textContent = ref.startsWith('refs/tags/') ? `tag ${ref.slice(10)}` : ref.slice(11)
+        refs.append(chip)
+      }
+      card.append(refs)
+    }
+
+    const detail = details.get(`${projectId}\u0000${commit.hash}`)
+    if (detail === undefined || detail === 'loading') {
+      card.append(note('Reading the commit…'))
+    } else if (detail === 'failed') {
+      card.append(note('Could not read this commit.'))
+    } else {
+      if (detail.body) {
+        const body = el('div', 'git-card-body')
+        body.textContent = detail.body
+        card.append(body)
+      }
+      const files = el('div', 'git-card-label')
+      files.textContent = detail.filesTotal === 1 ? '1 changed file' : `${detail.filesTotal} changed files`
+      if (commit.parents.length > 1) files.title = 'Compared with the line it was merged into'
+      card.append(files)
+      if (detail.files.length) {
+        const list = el('ul', 'git-files')
+        for (const file of detail.files) list.append(fileRow(file))
+        card.append(list)
+      }
+      if (detail.filesTotal > detail.files.length) card.append(note(`and ${detail.filesTotal - detail.files.length} more`))
+    }
     return card
   }
 
+  /** Reads the shown commit's details once, then draws them if it is still shown. */
+  function loadDetail() {
+    const plugin = bridge()
+    const shown = shownCommit()
+    const id = projectId
+    if (!plugin || !shown || !id) return
+    const key = `${id}\u0000${shown.commit.hash}`
+    if (details.has(key)) return
+    details.set(key, 'loading')
+    plugin
+      .request('git.commit', { projectId: id, hash: shown.commit.hash }, { timeoutMs: 15000 })
+      .then(
+        (result) => details.set(key, result),
+        () => details.set(key, 'failed')
+      )
+      .then(() => {
+        if (projectId === id && shownCommit()?.commit.hash === shown.commit.hash) render()
+      })
+  }
+
   function select(key: string | undefined) {
-    selected = key === selected ? undefined : key
+    selected = key === selected && !picked ? undefined : key
+    picked = undefined
+    render()
+  }
+
+  /** Picks the commit on a row; picking it again clears the highlight. */
+  function pick(row: number) {
+    const commit = layout?.commits[row]
+    if (!layout || !commit) return
+    if (picked === commit.hash || (!picked && shownCommit()?.row === row)) {
+      selected = undefined
+      picked = undefined
+    } else {
+      selected = layout.paths[layout.cells[row].path].key
+      picked = commit.hash
+    }
     render()
   }
 
@@ -352,6 +466,36 @@ function ago(seconds: number): string {
     value /= size
   }
   return `${Math.floor(value)} year${Math.floor(value) === 1 ? '' : 's'} ago`
+}
+
+const STATUS: Record<GitFileChange['status'], string> = {
+  A: 'Added', C: 'Copied', D: 'Deleted', M: 'Modified', R: 'Renamed', T: 'Type changed', U: 'Unmerged', X: 'Changed'
+}
+
+/** A changed file: status letter, file name, then its folder in a quieter colour. */
+function fileRow(file: GitFileChange): HTMLLIElement {
+  const item = el('li')
+  item.dataset.status = file.status
+  const status = el('span', 'git-file-status')
+  status.textContent = file.status
+  status.title = STATUS[file.status]
+  const cut = file.path.lastIndexOf('/')
+  const nameText = el('span', 'git-file-name')
+  nameText.textContent = file.path.slice(cut + 1)
+  item.append(status, nameText)
+  if (cut > 0) {
+    const folder = el('span', 'git-file-dir')
+    folder.textContent = file.path.slice(0, cut)
+    item.append(folder)
+  }
+  item.title = file.from ? `${STATUS[file.status]}: ${file.from} → ${file.path}` : `${STATUS[file.status]}: ${file.path}`
+  return item
+}
+
+function note(text: string): HTMLElement {
+  const node = el('div', 'git-card-note')
+  node.textContent = text
+  return node
 }
 
 function iconButton(label: string, title: string, onClick: () => void): HTMLButtonElement {

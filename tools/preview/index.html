@@ -48,6 +48,11 @@ window.orca = {
         const limit = Math.min(input.limit ?? 60, Number(params.get('gitpage')) || Infinity)
         return { projectId: input.projectId, commits: all.slice(skip, skip + limit), hasMore: skip + limit < all.length }
       }
+      if (name === 'git.commit') {
+        const detail = window.__GIT_DETAILS__?.[input.hash]
+        if (!detail) throw Object.assign(new Error('unknown commit'), { code: 'action_failed' })
+        return { projectId: input.projectId, ...detail }
+      }
     }
   },
   shell: { async openExternal(url) { window.__requests.push({ name: 'openExternal', input: url }); return { opened: true } } },

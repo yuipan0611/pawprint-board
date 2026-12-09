@@ -22,6 +22,25 @@ export type GitCommit = {
   time: number
 }
 
+/** A file one commit changed, as `git diff-tree --name-status` reports it. Paths are repo-relative. */
+export type GitFileChange = {
+  /** Added, Copied, Deleted, Modified, Renamed, Type changed, Unmerged or unknown (X). */
+  status: 'A' | 'C' | 'D' | 'M' | 'R' | 'T' | 'U' | 'X'
+  path: string
+  /** The old path of a rename or copy. */
+  from?: string
+}
+
+/** What the commit details show beyond the history row: the message body and changed files. */
+export type GitCommitDetail = {
+  projectId: string
+  hash: string
+  body: string
+  /** At most 300 files; `filesTotal` counts them all. */
+  files: GitFileChange[]
+  filesTotal: number
+}
+
 declare module 'orca' {
   interface PluginRequests {
     /** Git worktree workspaces Orca knows, without their paths. */
@@ -35,5 +54,7 @@ declare module 'orca' {
       input: { projectId: string; skip?: number; limit?: number }
       output: { projectId: string; commits: GitCommit[]; hasMore: boolean }
     }
+    /** One commit's message body and changed files. A merge is compared with its first parent. */
+    'git.commit': { input: { projectId: string; hash: string }; output: GitCommitDetail }
   }
 }
