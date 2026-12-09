@@ -116,12 +116,14 @@ node cli/pawprint.ts add      --board plan.worktree-board.json --text 'Deploy ch
 node cli/pawprint.ts pin      --board plan.worktree-board.json --id note-1 --off --json
 ```
 
-PawMCP is a local stdio MCP server with the same five operations (`memo_search`, `memo_add`, `memo_append`, `memo_set_text`, `memo_pin`) plus `boards_list`. It writes only the boards you list when you start it:
+PawMCP is a local stdio MCP server with the same five operations (`memo_search`, `memo_add`, `memo_append`, `memo_set_text`, `memo_pin`) plus `boards_list`. It writes only the boards you list when you start it. If neither `--allow` nor `--config` is given, PawMCP uses `PAWMCP_CONFIG` as the config path. An explicitly empty value gives an empty allow list. If the variable is unset, PawMCP reads `~/.config/pawprint/pawmcp.json` when present.
 
 ```sh
 node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 # or: node cli/pawmcp.ts --config ~/.config/pawprint/pawmcp.json   with {"boards": ["/abs/path/plan.worktree-board.json"]}
 ```
+
+The installed plugin lists PawMCP among Orca's MCP servers. In the Orca 1.4.299 test, the Codex terminal received a relative path it could not resolve, and Codex chat did not receive the server configuration ([D09 record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)). To configure PawMCP directly, give your agent an absolute path to `cli/pawmcp.ts` in a maintained checkout and specify the boards it may use.
 
 ## Verification
 
@@ -132,7 +134,7 @@ node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 | Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 61 checks, plus a [coat review sheet](#coat-review) | Pass |
 | CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, stale locks, writes through a symlink, allow list and symlinks). `orca plugin test .` also runs these 21 | Pass (Linux, Node 22; macOS, Orca 1.4.299, Node 24) |
 | Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
-| Installed plugin with its MCP server | `orca plugin install`, an agent in Orca calling PawMCP | **Not run yet** |
+| Installed plugin with its MCP server | `orca plugin update` from `main`, `orca mcp list`, PawMCP started from the install folder (allow list, append, refusal), the installed editor reopening the board, Codex agents launched by Orca ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)) | **Partial** (macOS, Orca 1.4.299). The installed server worked when started manually, and the editor showed the result after reopening. Live refresh was not checked. The terminal got an unresolved path and chat received no server configuration |
 | Git history panel inside Orca | `orca plugin dev load` from a clean clone. `orca plugin dev request` ran `git.projects` and `git.history` in Orca's own worker process against the local projects (real `project.list`, paging, no paths or emails in the answers). `orca plugin shot --editor` captured the panel in Orca's frame drawing a real repository's history; `git.commit` also ran there on a real commit (changed files, no paths or emails; a short hash refused). `orca plugin shot --editor --act` then clicked inside Orca's frame: **Git** in the toolbar, a commit's message and a paw, each showing its card with the changed files read by the worker | Pass (macOS, Orca 1.4.299). Found and fixed: a calico arm beside a white one read as the same cat; the card hid a picked paw near the bottom of the panel |
 
 Not yet verified inside Orca: the approval prompt, real `workspace.list`/`workspace.open` results, the save dialog, ⌘S and reopening in a real tab, and pointer feel in Orca's frame.
