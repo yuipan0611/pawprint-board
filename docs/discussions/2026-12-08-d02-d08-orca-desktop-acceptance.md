@@ -43,4 +43,4 @@
 
 ## 尚未涵蓋
 
-- D09：裝好的外掛與 `contributes.mcpServers` 啟動的 PawMCP。
+- D09：裝好的外掛與 `contributes.mcpServers` 啟動的 PawMCP，見 [D09 驗收紀錄](2026-12-09-d09-installed-plugin-acceptance.md)。
