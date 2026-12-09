@@ -16,7 +16,7 @@ const hash = (path: string) => createHash('sha256').update(readFileSync(path)).d
 // Every server here gets an empty home, so an allow list on the machine running the tests
 // (~/.config/pawprint/pawmcp.json, PAWMCP_CONFIG) never reaches them.
 const EMPTY_HOME = mkdtempSync(join(tmpdir(), 'pawmcp-home-'))
-const ISOLATED = { ...process.env, HOME: EMPTY_HOME, USERPROFILE: EMPTY_HOME, PAWMCP_CONFIG: '' }
+const ISOLATED = { ...process.env, HOME: EMPTY_HOME, USERPROFILE: EMPTY_HOME, PAWMCP_CONFIG: undefined }
 
 function boards() {
   const dir = mkdtempSync(join(tmpdir(), 'pawmcp-'))
@@ -191,7 +191,9 @@ test('boards given when it starts are the whole list; the default files count on
   }
   assert.deepEqual(await listed(['--allow', b.allowed], withHome), [b.allowed])
   assert.deepEqual(await listed(['--allow', b.allowed], { ...withHome, PAWMCP_CONFIG: envConfig }), [b.allowed])
+  assert.deepEqual(await listed(['--config', envConfig], withHome), [b.link])
   assert.deepEqual(await listed([], withHome), [b.other])
+  assert.deepEqual(await listed([], { ...withHome, PAWMCP_CONFIG: '' }), [])
   assert.deepEqual(await listed([], { ...withHome, PAWMCP_CONFIG: envConfig }), [b.link])
   const { client } = await started(['--allow', b.allowed], withHome)
   try {

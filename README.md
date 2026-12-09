@@ -114,7 +114,7 @@ node cli/pawprint.ts add      --board plan.worktree-board.json --text 'Deploy ch
 node cli/pawprint.ts pin      --board plan.worktree-board.json --id note-1 --off --json
 ```
 
-PawMCP is a local stdio MCP server with the same five operations (`memo_search`, `memo_add`, `memo_append`, `memo_set_text`, `memo_pin`) plus `boards_list`. It writes only the boards you list when you start it. With neither `--allow` nor `--config`, it reads the file named by `PAWMCP_CONFIG`, else `~/.config/pawprint/pawmcp.json`; boards given on the command line are never combined with those files:
+PawMCP is a local stdio MCP server with the same five operations (`memo_search`, `memo_add`, `memo_append`, `memo_set_text`, `memo_pin`) plus `boards_list`. It writes only the boards you list when you start it. If neither `--allow` nor `--config` is given, PawMCP uses `PAWMCP_CONFIG` as the config path. An explicitly empty value gives an empty allow list. If the variable is unset, PawMCP reads `~/.config/pawprint/pawmcp.json` when present.
 
 ```sh
 node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
