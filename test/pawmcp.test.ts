@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { copyFileSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,10 @@ const SERVER = new URL('../cli/pawmcp.ts', import.meta.url).pathname
 const CLI = new URL('../cli/pawprint.ts', import.meta.url).pathname
 const FIXTURE = new URL('../fixtures/example.worktree-board.json', import.meta.url).pathname
 const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex')
+// Every server here gets an empty home, so an allow list on the machine running the tests
+// (~/.config/pawprint/pawmcp.json, PAWMCP_CONFIG) never reaches them.
+const EMPTY_HOME = mkdtempSync(join(tmpdir(), 'pawmcp-home-'))
+const ISOLATED = { ...process.env, HOME: EMPTY_HOME, USERPROFILE: EMPTY_HOME, PAWMCP_CONFIG: '' }
 
 function boards() {
   const dir = mkdtempSync(join(tmpdir(), 'pawmcp-'))
@@ -29,8 +33,8 @@ class Client {
   child: ChildProcessWithoutNullStreams
   next = 1
   waiting = new Map<number, (message: any) => void>()
-  constructor(args: string[]) {
-    this.child = spawn(process.execPath, [SERVER, ...args])
+  constructor(args: string[], env: Record<string, string | undefined> = ISOLATED) {
+    this.child = spawn(process.execPath, [SERVER, ...args], { env })
     createInterface({ input: this.child.stdout }).on('line', (line) => {
       const message = JSON.parse(line)
       this.waiting.get(message.id)?.(message)
@@ -56,8 +60,8 @@ class Client {
   }
 }
 
-async function started(args: string[]) {
-  const client = new Client(args)
+async function started(args: string[], env?: Record<string, string | undefined>) {
+  const client = new Client(args, env)
   const init = await client.request('initialize', {
     protocolVersion: '2025-06-18',
     capabilities: {},
@@ -156,7 +160,6 @@ test('another board in the same folder and a symlink to it are refused; their fi
 test('a config file can hold the allow list', async () => {
   const b = boards()
   const config = join(b.dir, 'pawmcp.json')
-  const { writeFileSync } = await import('node:fs')
   writeFileSync(config, JSON.stringify({ boards: ['allowed.worktree-board.json'] }))
   const { client } = await started(['--config', config])
   try {
@@ -165,6 +168,37 @@ test('a config file can hold the allow list', async () => {
     assert.equal(ok.structuredContent.changed, false)
     const refused = await client.call('memo_pin', { board: b.other, id: 'note-1', pinned: false })
     assert.equal(refused.structuredContent.error.code, 'not_allowed')
+  } finally {
+    client.close()
+  }
+})
+
+test('boards given when it starts are the whole list; the default files count only without them', async () => {
+  const b = boards()
+  const home = mkdtempSync(join(tmpdir(), 'pawmcp-home-'))
+  mkdirSync(join(home, '.config/pawprint'), { recursive: true })
+  writeFileSync(join(home, '.config/pawprint/pawmcp.json'), JSON.stringify({ boards: [b.other] }))
+  const envConfig = join(b.dir, 'from-env.json')
+  writeFileSync(envConfig, JSON.stringify({ boards: [b.link] }))
+  const withHome = { ...ISOLATED, HOME: home, USERPROFILE: home }
+  const listed = async (args: string[], env: Record<string, string | undefined>) => {
+    const { client } = await started(args, env)
+    try {
+      return (await client.call('boards_list', {})).structuredContent.result.boards
+    } finally {
+      client.close()
+    }
+  }
+  assert.deepEqual(await listed(['--allow', b.allowed], withHome), [b.allowed])
+  assert.deepEqual(await listed(['--allow', b.allowed], { ...withHome, PAWMCP_CONFIG: envConfig }), [b.allowed])
+  assert.deepEqual(await listed([], withHome), [b.other])
+  assert.deepEqual(await listed([], { ...withHome, PAWMCP_CONFIG: envConfig }), [b.link])
+  const { client } = await started(['--allow', b.allowed], withHome)
+  try {
+    const before = hash(b.other)
+    const refused = await client.call('memo_append', { board: b.other, id: 'note-1', text: 'from the default file' })
+    assert.equal(refused.structuredContent.error.code, 'not_allowed')
+    assert.equal(hash(b.other), before)
   } finally {
     client.close()
   }
