@@ -376,10 +376,12 @@ export function segmentMarks(coatIndex: number, key: string, segment: number): M
       })
     }
   } else if (coat.id === 'tuxedo') {
-    if (next() < 0.3) {
-      const r = 5 + next() * 4
+    // Big white patches from the edge, often enough that a tuxedo arm still reads as one far from its
+    // white paw and is not taken for a black cat.
+    if (next() < 0.6) {
+      const r = 6.5 + next() * 3.5
       const side = next() < 0.5 ? -1 : 1
-      marks.push({ kind: 'patch', color: coat.marks[0], x: side * (ARM_W / 2), y: 10 + next() * (SEGMENT - 20), w: 2 * r, h: 2.4 * r, angle: 0 })
+      marks.push({ kind: 'patch', color: coat.marks[0], x: side * (ARM_W / 2 - 1), y: 12 + next() * (SEGMENT - 24), w: 2 * r, h: 2.7 * r, angle: 0 })
     }
   }
   return marks
