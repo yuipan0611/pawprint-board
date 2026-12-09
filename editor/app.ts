@@ -53,7 +53,7 @@ export function mountBoard(
   let camera: Camera = { x: 0, y: 0, zoom: 1 }
   let selection: Selection = null
   let gesture: Gesture | null = null
-  let editing: { id: string; before: Board; isNew: boolean } | null = null
+  let editing: { id: string; originalText: string | null } | null = null
   let popover: Popover = null
   let notice: string | undefined = initialWarning
   let worktrees: WorktreeRow[] | undefined
@@ -169,7 +169,19 @@ export function mountBoard(
       ]
       editing = null
     }
+    const move = gesture?.type === 'move' ? gesture : undefined
+    const previewed = move && board.items.find((item) => item.id === move.id)
     board = value
+    if (move) {
+      const saved = value.items.find((item) => item.id === move.id)
+      if (!saved) gesture = null
+      else {
+        // Undo and cancel should restore the newest saved board, with only the drag removed.
+        move.before = value
+        if (!move.moved) move.origin = { x: saved.x, y: saved.y }
+        else if (previewed) board = M.moveItem(M.bringToFront(value, move.id), move.id, previewed.x, previewed.y)
+      }
+    }
     // An open conflict shows what the file holds now, not what it held when the conflict began.
     conflicts = conflicts.map((conflict) => {
       const item = board.items.find((candidate) => candidate.id === conflict.id)
@@ -217,20 +229,23 @@ export function mountBoard(
   function addNoteAt(center: Point, pin = false) {
     if (readOnly) return
     if (editing) finishEditing()
-    const before = board
     const { board: next, id } = M.addNote(board, freeSpot(center, M.NOTE_SIZE), { pin })
     board = next
     selection = { kind: 'item', id }
-    editing = { id, before, isNew: true }
+    editing = { id, originalText: null }
     render()
   }
 
   /** Ends note editing: a note left blank is dropped; anything else becomes one undo step. */
   function finishEditing() {
     if (!editing) return
-    const { id, before } = editing
+    const { id, originalText } = editing
     editing = null
     const cleaned = M.discardIfBlank(board, id)
+    // Build the undo baseline from the current board so it includes any outside updates.
+    const before = originalText === null
+      ? M.removeItem(board, id)
+      : M.setText(board, id, originalText)
     if (!cleaned.items.some((item) => item.id === id) && selection?.id === id) selection = null
     if (M.serializeBoard(cleaned) !== M.serializeBoard(before)) commit(cleaned, before)
     else {
@@ -245,7 +260,7 @@ export function mountBoard(
     const item = board.items.find((candidate) => candidate.id === id)
     if (!item || item.kind !== 'note') return
     selection = { kind: 'item', id }
-    editing = { id, before: board, isNew: false }
+    editing = { id, originalText: item.text ?? '' }
     render()
   }
 

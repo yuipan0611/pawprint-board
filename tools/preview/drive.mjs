@@ -200,6 +200,54 @@ await page.waitForSelector('.popover p')
 check('without worker access the picker explains it and offers a manual card', (await page.locator('.popover').innerText()).includes('by hand'))
 await page.close()
 
+// Undo and redo should record only the local edit, even when a file update arrives before it ends.
+const twoNotes = JSON.parse(boards.example)
+const firstMemo = twoNotes.items.find((item) => item.id === 'note-1')
+twoNotes.items.push({ ...firstMemo, id: 'agent-note', x: firstMemo.x, y: firstMemo.y + 200, text: 'Agent status' })
+custom = JSON.stringify(twoNotes)
+page = await open('board=custom')
+await page.locator('[data-item="note-1"]').dblclick()
+const draft = page.locator('[data-item="note-1"] textarea')
+await draft.fill('Edited locally')
+const updatedNotes = structuredClone(twoNotes)
+const agentMemo = updatedNotes.items.find((item) => item.id === 'agent-note')
+agentMemo.text += '\nCheck completed'
+await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(updatedNotes))
+await draft.press('Escape')
+await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
+const undoText = (await lastBoard(page)).items
+await page.locator('.zoombar button[title^="Redo"]').click()
+const redoText = (await lastBoard(page)).items
+check('undo and redo of a finished note edit keep an append received on another note during typing',
+  undoText.find((item) => item.id === 'note-1').text === firstMemo.text
+  && redoText.find((item) => item.id === 'note-1').text === 'Edited locally'
+  && [undoText, redoText].every((items) => items.find((item) => item.id === 'agent-note').text === agentMemo.text))
+await page.close()
+
+for (const cancel of [false, true]) {
+  page = await open()
+  const original = JSON.parse(boards.example)
+  const note = original.items.find((item) => item.id === 'note-1')
+  const before = { x: note.x, y: note.y }
+  const point = await center(page, '[data-item="note-1"]')
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.down()
+  await page.mouse.move(point.x + 115, point.y + 55, { steps: 5 })
+  note.text += '\nAgent write during drag'
+  await page.evaluate((text) => window.__outsideWrite(text), JSON.stringify(original))
+  if (cancel) await page.keyboard.press('Escape')
+  await page.mouse.up()
+  const display = () => page.locator('.item[data-item="note-1"]').evaluate((node) => ({
+    x: parseInt(node.style.left, 10), y: parseInt(node.style.top, 10), text: node.querySelector('.text').textContent
+  }))
+  const ended = await display()
+  if (!cancel) await page.locator('.zoombar button[title="Undo (⌘Z)"]').click()
+  const restored = await display()
+  check(cancel ? 'cancelling a drag preserves an append received mid-drag' : 'finishing and undoing a drag preserve an append received mid-drag',
+    (cancel || ended.x !== before.x) && restored.x === before.x && restored.y === before.y && restored.text === note.text)
+  await page.close()
+}
+
 // 16. an agent writes the open board (D04)
 page = await open()
 const fileBoard = JSON.parse(boards.example)
