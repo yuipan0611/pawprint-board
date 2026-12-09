@@ -81,16 +81,42 @@ Node 在 stderr 印出 `MODULE_TYPELESS_PACKAGE_JSON` 警告：外掛沒有 `pac
 | --- | --- |
 | `orca plugin validate .`、`orca plugin check .` | 通過 |
 | 不依賴原始碼工作目錄的 Orca 會話找得到命令 | Orca 列得出伺服器，但交給 agent 的命令解析不到檔案：**未通過** |
-| agent 看得到工具 | **未通過**（終端機與聊天都看不到） |
+| agent 看得到工具 | 只靠 manifest：**未通過**（終端機與聊天都看不到）。加上啟動掛鉤後，終端機 Codex 看得到 6 個工具，見[啟動掛鉤實測](#啟動掛鉤實測)；聊天仍看不到 |
 | 白板保持開啟時，追加後畫布即時更新 | 尚未驗證（此次在寫入後才開啟編輯器檢查） |
 | 未允許的板拒寫 | 通過，雜湊不變 |
 | 寫入後重新開啟白板，結果仍在 | 通過（從安裝位置啟動的 PawMCP 寫入，裝好的編輯器讀得到） |
 
-讓 agent 用到 PawMCP 的做法，待擁有者選擇：
+讓 agent 用到 PawMCP 的做法（擁有者 2026-12-09 選了第一個）：
 
 - **外掛加 `agent.launch.before` 掛鉤**：Orca 啟動本機終端機 Codex 前，由 worker 在命令列加上完整的 `-c mcp_servers.pawprint.command`／`args`（外掛根目錄的絕對路徑）。Orca 看到同名伺服器就不會再加相對路徑那份。路徑跟著每次更新，但聊天介面拿不到，更新時要重新同意。必須略過 WSL、SSH 與 `runtime:` 啟動。只加 `cwd` 不可行：Orca 會因同名而跳過自己那份，留下沒有 `command` 的設定。
 - **寫進 agent 自己的設定**：例如 Codex 的 `mcp_servers`。聊天與終端機都能用，Orca 會讓位給 agent 自己的同名伺服器。外掛安裝目錄的雜湊每次更新都會變。可以改指向原始碼 clone，或用 Orca 安裝目錄裡的 `current` 檔找出目前版本，但後者依賴 Orca 未公開的目錄結構。
 - **維持部分通過**：等 Orca 正式支援外掛的 MCP 伺服器。
+
+## 啟動掛鉤實測
+
+日期 2026-12-09，擁有者同意把 PR #5 暫時以開發資料夾載入 Orca，並開一個 Codex 終端機。**驗證層級：真正的 Orca 桌面**（macOS、Orca 1.4.299、Codex CLI 0.174.0）。外掛從乾淨 clone `/tmp/pawprint-ci` 載入，不是擁有者的工作目錄。
+
+| 步驟 | 結果 |
+| --- | --- |
+| `orca plugin dev load`（`ad1e0c8`），核准新增的 `hooks "agent.launch.before"` | 開發外掛 `running`。`orca mcp list` 仍列出 `pawprint` |
+| `orca plugin dev hook . agent.launch.before`，`/private/tmp/pawprint-d02` 的真實 workspace id，命令 `codex` | `continue`，命令變成 `codex -c 'mcp_servers.pawprint.command="node"' -c 'mcp_servers.pawprint.args=["/private/tmp/pawprint-ci/cli/pawmcp.ts"]'`。`workspace.list` 查得到這個 id |
+| `orca agent launch --agent codex --worktree path:/private/tmp/pawprint-d02 --surface terminal`，**不送提示** | Codex 行程的命令列帶著上面兩個 `-c`；Codex 啟動子行程 `node /private/tmp/pawprint-ci/cli/pawmcp.ts` |
+| 在 Codex 打 `/mcp`（本機指令，不呼叫模型） | `pawprint: connected (6 tools)` |
+| 關閉終端機 | 終端機與 PawMCP 子行程都結束 |
+
+**實測發現的問題（已修正，`580f7fe`）**：擁有者自己的 `~/.codex/config.toml` 已經有一個 `[mcp_servers.pawprint]`（另一份測試用的 PawMCP，帶自己的 `--allow`）。掛鉤加的 `-c` 會覆蓋它的 `command` 和 `args`，`--allow` 也一起被拿掉。Orca 自己遇到 agent 已有同名伺服器時會讓位，掛鉤卻沒有。
+
+修正後，掛鉤會先讀 Codex 自己的設定檔：使用者的 `$CODEX_HOME/config.toml`（預設 `~/.codex`），以及 workspace 的 `.codex/config.toml`。只要其中有 `pawprint` 伺服器，就不改命令。只看伺服器名稱，不保留檔案內容。
+
+`orca plugin dev reload` 後，同一個 workspace 的 `dev hook` 回傳 `continue`，命令維持 `codex`。
+
+測試後 `orca plugin dev unload`，再以 `orca plugin enable --approve` 恢復擁有者裝好的外掛（`main` `77dddd6`，沒有掛鉤），狀態 `idle`、`needsReconsent: false`。
+
+**尚未涵蓋**：
+
+- 修正後的「加上 PawMCP」路徑沒有在 Orca 裡再跑一次。擁有者的 Codex 設定已有 `pawprint`，掛鉤正確地讓位；加上的路徑由修正前的實測與 `mountWorker` 測試涵蓋。
+- Orca 為其他 Codex 帳號另設的 Codex home，掛鉤讀不到。
+- 聊天介面與其他 agent。
 
 ## 觀察
 
