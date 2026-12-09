@@ -121,7 +121,7 @@ node cli/pawmcp.ts --allow /abs/path/plan.worktree-board.json
 # or: node cli/pawmcp.ts --config ~/.config/pawprint/pawmcp.json   with {"boards": ["/abs/path/plan.worktree-board.json"]}
 ```
 
-Without `--allow` or `--config` it reads `~/.config/pawprint/pawmcp.json` (or the file named by `PAWMCP_CONFIG`). The installed plugin also lists PawMCP among Orca's MCP servers, but Orca 1.4.299 starts it for agents without the plugin folder as working directory, so agents don't get the tools yet ([D09 record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)). Until that is fixed, give your agent `cli/pawmcp.ts` by absolute path in its own MCP settings.
+The installed plugin also lists PawMCP among Orca's MCP servers, but Orca 1.4.299 starts it for agents without the plugin folder as working directory, so agents don't get the tools yet ([D09 record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)). Until that is fixed, give your agent `cli/pawmcp.ts` by absolute path in its own MCP settings.
 
 ## Verification
 
