@@ -44,6 +44,11 @@
           "cli/pawmcp.ts"
         ]
       }
+    ],
+    "hooks": [
+      {
+        "event": "agent.launch.before"
+      }
     ]
   },
   "capabilities": [

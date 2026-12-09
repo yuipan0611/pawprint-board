@@ -3,7 +3,12 @@
 // with `git log`. Paths stay here; the editor only ever sees ids and names.
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { GitProject, WorktreeRow } from '../editor/protocol'
+import { fileURLToPath } from 'node:url'
 import { MAX_LIMIT, isCommitHash, readCommit, readHistory } from './git'
+import { isOnThisComputer, withPawmcp } from './pawmcp-launch'
+
+/** PawMCP in the folder Orca installed or loaded this plugin from. */
+const PAWMCP_SCRIPT = fileURLToPath(new URL('../cli/pawmcp.ts', import.meta.url))
 
 type LocalProject = GitProject & { path: string }
 
@@ -46,6 +51,17 @@ async function localGitProjects(orca: OrcaWorkerApi): Promise<{ projects: LocalP
 }
 
 export default function activate(orca: OrcaWorkerApi) {
+  // Codex terminals on this computer get PawMCP by its absolute path (why: pawmcp-launch.ts).
+  // Decides from the command first, so most launches never wait for the workspace list.
+  orca.hooks.on('agent.launch.before', async (event, next) => {
+    if (event.agent !== 'codex' || !event.workspaceId) return
+    const command = withPawmcp(event.command, PAWMCP_SCRIPT, process.platform)
+    if (!command) return
+    const { workspaces } = await orca.host.call('workspace.list')
+    if (!isOnThisComputer(workspaces.find((workspace) => workspace.id === event.workspaceId))) return
+    return next({ ...event, command })
+  })
+
   orca.panels.handle('worktrees.list', async () => {
     const result = await orca.host.call('workspace.list')
     const worktrees: WorktreeRow[] = result.workspaces

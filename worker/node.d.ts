@@ -28,4 +28,7 @@ declare module 'node:fs' {
 declare module 'node:os' {
   export function tmpdir(): string
 }
-declare const process: { env: Record<string, string | undefined> }
+declare module 'node:url' {
+  export function fileURLToPath(url: string | URL): string
+}
+declare const process: { env: Record<string, string | undefined>; platform: string }

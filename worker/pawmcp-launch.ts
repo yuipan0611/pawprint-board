@@ -1,0 +1,86 @@
+// Gives the Codex terminals Orca starts on this computer the plugin's PawMCP server by its absolute
+// path. Why: Orca hands `contributes.mcpServers` to agents as `node cli/pawmcp.ts` with no working
+// directory, so Codex looks for the file in the workspace and starts nothing (D09 record). Orca
+// adds its own `-c mcp_servers.*` after this hook and leaves out a server the command line already
+// names, so the whole server goes here, never only a `cwd`.
+
+export const PAWMCP_SERVER = 'pawprint'
+
+// Like Orca's own `-c` additions: only a lone Codex invocation is safe. A wrapper may not pass the
+// flags on, a compound line would hand them to another command, and `--` ends Codex's options.
+const SHELL_SYNTAX = /[;&|<>`$()\n\r]/
+// The path goes into a TOML basic string inside single shell quotes; anything that would need
+// escaping in either is left alone rather than escaped.
+const UNSAFE_PATH = /['"\\\u0000-\u001f\u007f]/
+
+/** The words of a shell command line, or null when its quotes don't close. */
+export function shellWords(command: string): string[] | null {
+  const words: string[] = []
+  let word = ''
+  let started = false
+  let quote: "'" | '"' | null = null
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i]!
+    if (quote === "'") {
+      if (char === "'") quote = null
+      else word += char
+    } else if (quote === '"') {
+      if (char === '"') quote = null
+      else if (char === '\\' && i + 1 < command.length && '"\\$`'.includes(command[i + 1]!)) word += command[++i]
+      else word += char
+    } else if (char === "'" || char === '"') {
+      quote = char
+      started = true
+    } else if (char === '\\' && i + 1 < command.length) {
+      word += command[++i]
+      started = true
+    } else if (char === ' ' || char === '\t') {
+      if (started) words.push(word)
+      word = ''
+      started = false
+    } else {
+      word += char
+      started = true
+    }
+  }
+  if (quote) return null
+  if (started) words.push(word)
+  return words
+}
+
+function isCodex(word: string | undefined): boolean {
+  return /^codex$/i.test(word?.split('/').pop() ?? '')
+}
+
+/** Whether a `-c` value sets this server, or replaces every server at once. */
+function namesPawmcp(value: string): boolean {
+  const key = value.slice(0, Math.max(0, value.indexOf('='))).trim()
+  return key === 'mcp_servers' || key.startsWith(`mcp_servers.${PAWMCP_SERVER}.`) ||
+    key === `mcp_servers.${PAWMCP_SERVER}` || /^mcp_servers\.["']pawprint["']/.test(key)
+}
+
+/**
+ * `command` with PawMCP added as `-c mcp_servers.pawprint.*`, or null to leave the launch as it is:
+ * not a lone Codex command, a Windows launch, a path that would need escaping, or a command line
+ * that already sets the server (the person's own setting wins).
+ */
+export function withPawmcp(command: string, script: string, platform: string): string | null {
+  if (platform === 'win32' || SHELL_SYNTAX.test(command) || UNSAFE_PATH.test(script) || !script.startsWith('/')) return null
+  const words = shellWords(command)
+  if (!words || !isCodex(words[0]) || words.includes('--')) return null
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!
+    const value = word === '-c' || word === '--config' ? words[i + 1] ?? '' : word.startsWith('--config=') ? word.slice(9) : null
+    if (value !== null && namesPawmcp(value)) return null
+  }
+  const key = `mcp_servers.${PAWMCP_SERVER}`
+  return `${command} -c '${key}.command="node"' -c '${key}.args=["${script}"]'`
+}
+
+type ListedWorkspace = { id: string; path: string; hostId: string | null }
+
+/** Whether the workspace runs on this computer, so a desktop path means something to its agent. */
+export function isOnThisComputer(workspace: ListedWorkspace | undefined): boolean {
+  if (!workspace || (workspace.hostId !== 'local' && workspace.hostId !== null)) return false
+  return !/^(?:\\\\wsl\.localhost\\|\\\\wsl\$\\|\/\/wsl\.localhost\/)/i.test(workspace.path)
+}
