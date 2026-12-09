@@ -2,7 +2,9 @@
 
 日期 2026-12-09。對應 [任務拆分](2026-12-08-cli-pawmcp-delivery-dag.md) 的 D09。前置的 D06、D07、D08 已在 PR #1 合併，貓掌 Git 歷史在 PR #2 合併，`main` 為 `77dddd6`。
 
-**結果：部分通過。** 裝好的外掛帶著 `contributes.mcpServers`，Orca 列得出 PawMCP，從外掛安裝位置啟動的 PawMCP 能讀寫允許的白板、拒寫其他白板，Orca 裡裝好的編輯器也讀得到寫入結果。**但 Orca 交給 agent 的啟動命令找不到 PawMCP**，所以「agent 看得到工具」這一項沒有通過。
+**外掛自動提供 PawMCP：部分通過。** 裝好的外掛帶著 `contributes.mcpServers`，Orca 列得出 PawMCP，從外掛安裝位置啟動的 PawMCP 能讀寫允許的白板、拒寫其他白板，Orca 裡裝好的編輯器也讀得到寫入結果。終端機收到的啟動命令找不到 PawMCP，聊天介面沒有收到伺服器設定。
+
+**Codex 直接設定 PawMCP：終端機與聊天介面都通過工具驗收。** 兩者各自只列出指定的測試白板，完成追加並讀回。保持白板開啟後由聊天介面的 Codex 再追加一次，同一個 Orca 編輯器分頁直接顯示新內容。見[同日複驗](#同日複驗-codex-直接設定)。
 
 **環境**：macOS、Orca 1.4.299、Node 24.18.0。
 
@@ -82,15 +84,32 @@ Node 在 stderr 印出 `MODULE_TYPELESS_PACKAGE_JSON` 警告：外掛沒有 `pac
 | `orca plugin validate .`、`orca plugin check .` | 通過 |
 | 不依賴原始碼工作目錄的 Orca 會話找得到命令 | Orca 列得出伺服器，但交給 agent 的命令解析不到檔案：**未通過** |
 | agent 看得到工具 | **未通過**（終端機與聊天都看不到） |
-| 白板保持開啟時，追加後畫布即時更新 | 尚未驗證（此次在寫入後才開啟編輯器檢查） |
+| 白板保持開啟時，追加後畫布即時更新 | 本輪未驗（寫入後才開啟編輯器檢查）；Codex 直接設定的複驗已通過，見下文。 |
 | 未允許的板拒寫 | 通過，雜湊不變 |
 | 寫入後重新開啟白板，結果仍在 | 通過（從安裝位置啟動的 PawMCP 寫入，裝好的編輯器讀得到） |
 
-讓 agent 用到 PawMCP 的做法，待擁有者選擇：
+原先評估的接法如下。已選擇直接設定 Codex，啟動掛鉤保留為[草稿](https://github.com/yuipan0611/pawprint-board/pull/5)。
 
 - **外掛加 `agent.launch.before` 掛鉤**：Orca 啟動本機終端機 Codex 前，由 worker 在命令列加上完整的 `-c mcp_servers.pawprint.command`／`args`（外掛根目錄的絕對路徑）。Orca 看到同名伺服器就不會再加相對路徑那份。路徑跟著每次更新，但聊天介面拿不到，更新時要重新同意。必須略過 WSL、SSH 與 `runtime:` 啟動。只加 `cwd` 不可行：Orca 會因同名而跳過自己那份，留下沒有 `command` 的設定。
 - **寫進 agent 自己的設定**：例如 Codex 的 `mcp_servers`。聊天與終端機都能用，Orca 會讓位給 agent 自己的同名伺服器。外掛安裝目錄的雜湊每次更新都會變。可以改指向原始碼 clone，或用 Orca 安裝目錄裡的 `current` 檔找出目前版本，但後者依賴 Orca 未公開的目錄結構。
 - **維持部分通過**：等 Orca 正式支援外掛的 MCP 伺服器。
+
+## 同日複驗 Codex 直接設定
+
+2026-12-09，macOS、Orca 1.4.299、Node 24.18.0。Orca 已安裝的畫布外掛來自 `77dddd6`；Codex 以絕對路徑啟動來自 `main` `ad9005d` 的 PawMCP，含 [PR #4](https://github.com/yuipan0611/pawprint-board/pull/4) 的允許清單修正。Codex 的設定用 `--allow` 只指定一張從範例複製的 `d09-codex.worktree-board.json`。
+
+| Orca 介面 | 驗收結果 | 寫入及讀回的正文 |
+| --- | --- | --- |
+| Codex 終端機（CLI 0.174.0） | 通過。`boards_list` 只列出該測試白板，以 `memo_append` 追加至 `note-1`，再用 `memo_search` 讀回。 | `D09 Codex terminal own MCP OK` |
+| Codex 聊天介面 | 通過。Orca 的會話紀錄顯示 `boards_list`、`memo_append` 與 `memo_search` 三項工具呼叫完成，清單只有該測試白板。 | `D09 Codex chat own MCP OK` |
+
+比對本機 JSON 和範例檔，兩行各出現一次，其他欄位一致。這兩項驗收使用 Codex 自己的設定，前述 Orca 自動提供伺服器的結果維持部分通過。
+
+### 畫布即時更新
+
+**通過。** 在已安裝的 Pawprint Board 編輯器開著同一張測試白板，先以 `orca plugin shot --window` 擷取目前視窗，確認畫布上的測試便貼 `note-ruk86wqa3a` 只顯示 `D09 live canvas baseline`。接著透過 Orca 聊天介面，讓 Codex 以 PawMCP 的 `memo_append` 追加一行 `D09 LIVE APPEND OK`，用 `memo_search` 讀回。
+
+工具呼叫完成後，只再次擷取目前視窗。同一張便貼已顯示兩行，期間未關閉、重開、重新載入或切換白板分頁。比對寫入前後的白板 JSON，只有該便貼的正文多了一行，其他欄位一致。畫面擷取於台北時間 18:01:11 與 18:01:46，這段間隔包含 Codex 的工具呼叫，沒有用來估算畫布更新延遲。
 
 ## 觀察
 
