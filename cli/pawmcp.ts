@@ -5,6 +5,8 @@
 // Which boards it may touch is fixed when it starts, by the person who configures it:
 //   pawmcp --allow /path/a.worktree-board.json --allow /path/b.worktree-board.json
 //   pawmcp --config ~/.config/pawprint/pawmcp.json      ({ "boards": ["/path/a.worktree-board.json"] })
+// With neither, the file named by PAWMCP_CONFIG (empty disables it), else ~/.config/pawprint/pawmcp.json.
+// Boards given on the command line are the whole list: those files are not added to them.
 // Tool calls name a board by path; nothing in a tool call can add a board to that list.
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -27,7 +29,10 @@ function loadAllowList(argv: string[]): string[] {
     strict: true,
     options: { allow: { type: 'string', multiple: true }, config: { type: 'string' } }
   })
-  const configPath = values.config ?? process.env.PAWMCP_CONFIG ?? (existsSync(DEFAULT_CONFIG) ? DEFAULT_CONFIG : undefined)
+  const fromCommandLine = values.allow !== undefined || values.config !== undefined
+  const configPath = fromCommandLine
+    ? values.config
+    : process.env.PAWMCP_CONFIG ?? (existsSync(DEFAULT_CONFIG) ? DEFAULT_CONFIG : undefined)
   const boards: string[] = [...(values.allow ?? [])].map((path) => resolve(path))
   if (configPath) {
     const config = JSON.parse(readFileSync(configPath, 'utf8')) as { boards?: unknown }
