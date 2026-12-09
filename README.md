@@ -12,7 +12,7 @@ Keep worktrees, notes and blockers in one place. The board is a plain `.worktree
 
 ## Install the development preview
 
-Requires Orca Desktop 1.4.248 or later.
+Requires Orca Desktop 1.4.276 or later.
 
 ```sh
 orca plugin install yuipan0611/pawprint-board@main
@@ -25,6 +25,8 @@ Orca shows the access the plugin asks for before anything runs:
 | Custom editor for `.worktree-board.json` | Draws the board. It sees only the board file it opens. |
 | A plugin worker with **workspace read** | Lists your Git worktrees for the worktree picker (`workspace.list`) and your projects for the Git history panel (`project.list`). The worker reads each project's history with a read-only `git log`, and a picked commit's changed files with `git diff-tree`, on this computer. |
 | **Workspace write** | Shows a worktree when you press **Open** on its card (`workspace.open`). |
+| MCP server `pawprint` | Offers [PawMCP](#memos-from-the-command-line-and-mcp-preview) to the agents Orca starts. It writes only the boards in your allow list. |
+| Agent launch hook | When Orca starts Codex in a terminal on this computer, adds PawMCP with this plugin folder's full path (`-c mcp_servers.pawprint.*`), because Orca starts plugin servers from the workspace folder, where `cli/pawmcp.ts` isn't. Other agents, SSH and WSL workspaces, command lines with shell syntax, and launches that already set `pawprint` stay as they are ([worker/pawmcp-launch.ts](worker/pawmcp-launch.ts)). |
 
 Orca's workspace-write permission also covers renaming workspaces, hiding projects and running built-in commands. Pawprint Board calls only `workspace.list`, `project.list` and `workspace.open`, and runs the read-only commands `git log`, `git for-each-ref` and `git diff-tree` ([worker/main.ts](worker/main.ts), [worker/git.ts](worker/git.ts)). Paths stay in the worker; the board sees project names, branch names and commits. Approve the permissions in Orca to install this preview. Once the editor is enabled, example cards and manually added cards are available whenever the worktree picker is unavailable.
 
