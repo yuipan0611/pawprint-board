@@ -62,13 +62,16 @@ function namesPawmcp(value: string): boolean {
 
 /**
  * `command` with PawMCP added as `-c mcp_servers.pawprint.*`, or null to leave the launch as it is:
- * not a lone Codex command, a Windows launch, a path that would need escaping, or a command line
- * that already sets the server (the person's own setting wins).
+ * not a lone Codex command, a Windows launch, a path that would need escaping, a launch in another
+ * directory (`-C`, `--cd`), or a command line that already sets the server (the person's own
+ * setting wins).
  */
 export function withPawmcp(command: string, script: string, platform: string): string | null {
   if (platform === 'win32' || SHELL_SYNTAX.test(command) || UNSAFE_PATH.test(script) || !script.startsWith('/')) return null
   const words = shellWords(command)
   if (!words || !isCodex(words[0]) || words.includes('--')) return null
+  // Another working directory brings its own project config, which this hook does not read.
+  if (words.some((word) => word.startsWith('-C') || word === '--cd' || word.startsWith('--cd='))) return null
   for (let i = 1; i < words.length; i++) {
     const word = words[i]!
     const value = word === '-c' || word === '--config' ? words[i + 1] ?? '' : word.startsWith('--config=') ? word.slice(9) : null
@@ -117,4 +120,14 @@ export function configDefinesPawmcp(text: string): boolean {
     if (full === 'mcp_servers' && /(?:^|[{,\s])["']?pawprint["']?\s*[=.]/.test(line.slice(equals + 1))) return true
   }
   return false
+}
+
+/** The Codex config files that can apply to a launch in `workspacePath`: the person's, then each
+ *  folder's `.codex/config.toml` from the top folder down. Codex reads project layers from the
+ *  project root down to the working directory; every folder above is read, which errs on the side
+ *  of finding a server the person set up. */
+export function codexConfigFiles(workspacePath: string, codexHome: string): string[] {
+  const parts = workspacePath.split('/').filter(Boolean)
+  const folders = parts.map((_, i) => `/${parts.slice(0, i + 1).join('/')}`)
+  return [`${codexHome}/config.toml`, ...folders.map((folder) => `${folder}/.codex/config.toml`)]
 }

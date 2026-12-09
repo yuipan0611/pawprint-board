@@ -2,7 +2,7 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as worker from './main'
-import { configDefinesPawmcp, isOnThisComputer, shellWords, withPawmcp } from './pawmcp-launch'
+import { codexConfigFiles, configDefinesPawmcp, isOnThisComputer, shellWords, withPawmcp } from './pawmcp-launch'
 
 // The hook reads Codex's own config; point it at an empty home so the machine's own never counts.
 process.env.CODEX_HOME = mkdtempSync(`${tmpdir()}/pawprint-codex-home-`)
@@ -39,13 +39,26 @@ test('leaves launches it cannot safely extend unchanged', () => {
     "codex -c mcp_servers.pawprint.command='uvx'",
     '--config=mcp_servers.pawprint.args=[] codex',
     'codex --config=mcp_servers.pawprint.enabled=false',
-    "codex -c 'mcp_servers={}'"
+    "codex -c 'mcp_servers={}'",
+    'codex -C /other/project',
+    'codex -C/other/project',
+    'codex --cd /other/project',
+    'codex --cd=/other/project'
   ]
   for (const command of unchanged) assert.equal(withPawmcp(command, SCRIPT, 'darwin'), null, command)
   assert.equal(withPawmcp('codex', SCRIPT, 'win32'), null, 'Windows shells')
   assert.equal(withPawmcp('codex', 'cli/pawmcp.ts', 'darwin'), null, 'relative path')
   assert.equal(withPawmcp('codex', "/Users/o'neil/cli/pawmcp.ts", 'darwin'), null, 'quote in the path')
   assert.equal(withPawmcp('codex', '/Users/mia/a"b/cli/pawmcp.ts', 'darwin'), null, 'double quote in the path')
+})
+
+test('reads the person’s Codex config and every project folder from the root down', () => {
+  assert.deepEqual(codexConfigFiles('/Users/mia/shop/', '/Users/mia/.codex'), [
+    '/Users/mia/.codex/config.toml',
+    '/Users/.codex/config.toml',
+    '/Users/mia/.codex/config.toml',
+    '/Users/mia/shop/.codex/config.toml'
+  ])
 })
 
 test('splits shell words the way a POSIX shell does', () => {
@@ -136,6 +149,14 @@ test('the launch hook leaves Codex alone when its own config already has a pawpr
   mkdirSync(`${project}/.codex`)
   writeFileSync(`${project}/.codex/config.toml`, '[mcp_servers.pawprint]\ncommand = "node"\n')
   assert.equal(await fire(), 'codex', "the workspace's own Codex config")
+
+  // A project folder above the workspace, as Codex reads layers from the project root down.
+  const nested = `${project}/apps/web`
+  mkdirSync(nested, { recursive: true })
+  const nestedList = { workspaces: [{ ...workspaces.workspaces[0]!, path: nested }], truncated: false }
+  const nestedRun = await mountWorker(worker, { host: mockHost({ results: { 'workspace.list': nestedList } }) })
+  const nestedDecision = (await nestedRun.hooks.fire('agent.launch.before', launch('codex', 'ws-local'))) as { event: { command: string } }
+  assert.equal(nestedDecision.event.command, 'codex', "a parent folder's Codex config")
 
   const home = process.env.CODEX_HOME
   process.env.CODEX_HOME = mkdtempSync(`${tmpdir()}/pawprint-codex-home-`)
