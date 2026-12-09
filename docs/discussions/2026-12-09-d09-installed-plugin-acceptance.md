@@ -67,7 +67,13 @@ Node 在 stderr 印出 `MODULE_TYPELESS_PACKAGE_JSON` 警告：外掛沒有 `pac
 | 終端機（`--surface terminal`） | 命令列加上 `-c mcp_servers.pawprint.command='node' -c mcp_servers.pawprint.args=['cli/pawmcp.ts']`，**沒有工作目錄** | Codex 從 workspace 目錄啟動 `node cli/pawmcp.ts`，Node 回報找不到模組，agent 的工具清單裡沒有 pawprint |
 | 聊天（`--surface chat`） | 沒有 pawprint 伺服器 | agent 看不到 pawprint 工具 |
 
-原因：manifest 的 `args` 是相對於外掛根目錄的路徑，但 Orca 1.4.299 沒有把外掛根目錄當成工作目錄，也沒有把路徑展開成絕對路徑。Orca 的外掛撰寫說明仍把 MCP 伺服器列為「保留、尚不可建置」，所以這可能是 Orca 還沒完成的部分，不一定是 manifest 寫錯。
+原因：manifest 的 `args` 是相對於外掛根目錄的路徑，但 Orca 1.4.299 沒有把外掛根目錄當成工作目錄，也沒有把路徑展開成絕對路徑。Orca 的外掛撰寫說明仍把 MCP 伺服器列為「保留、尚不可建置」。
+
+對照 Orca 原始碼（`stablyai/orca` main，`e4c96891`，2026-12-09 讀取）：
+
+- `src/shared/plugins/contributions/plugin-mcp-server-contribution.ts` 的 `pluginMcpServerTool` 把外掛的伺服器原樣轉成 `{ name, command, args, env }`。manifest 沒有 `cwd` 欄位，也沒有代表外掛根目錄的替換字。所以這是 Orca 目前的設計限制，不是 manifest 寫錯。
+- 終端機 agent 的 `-c mcp_servers.*` 由 `src/main/mcp-servers/terminal/terminal-mcp-launch.ts` 在組裝啟動選項時加上。它跑在 `agent.launch.before` 掛鉤**之後**，所以掛鉤看不到 Orca 加的參數。
+- 同一檔案在使用者的命令列或 agent 自己的設定已有同名伺服器時，會跳過 Orca 自己那份（日誌：「this terminal uses those instead of Orca's」）。
 
 ## 結論與待決
 
@@ -82,8 +88,8 @@ Node 在 stderr 印出 `MODULE_TYPELESS_PACKAGE_JSON` 警告：外掛沒有 `pac
 
 讓 agent 用到 PawMCP 的做法，待擁有者選擇：
 
-- **外掛加 `agent.launch.before` 掛鉤**：Orca 啟動本機終端機 agent 前，由 worker 補上外掛根目錄的路徑。路徑跟著每次更新，但聊天介面仍拿不到，更新時要重新同意。必須略過 WSL、SSH 與 `runtime:` 啟動。
-- **寫進 agent 自己的設定**：例如 Codex 的 `mcp_servers`，指到固定路徑。聊天與終端機都能用，但外掛更新後路徑要手動改。
+- **外掛加 `agent.launch.before` 掛鉤**：Orca 啟動本機終端機 Codex 前，由 worker 在命令列加上完整的 `-c mcp_servers.pawprint.command`／`args`（外掛根目錄的絕對路徑）。Orca 看到同名伺服器就不會再加相對路徑那份。路徑跟著每次更新，但聊天介面拿不到，更新時要重新同意。必須略過 WSL、SSH 與 `runtime:` 啟動。只加 `cwd` 不可行：Orca 會因同名而跳過自己那份，留下沒有 `command` 的設定。
+- **寫進 agent 自己的設定**：例如 Codex 的 `mcp_servers`。聊天與終端機都能用，Orca 會讓位給 agent 自己的同名伺服器。外掛安裝目錄的雜湊每次更新都會變。可以改指向原始碼 clone，或用 Orca 安裝目錄裡的 `current` 檔找出目前版本，但後者依賴 Orca 未公開的目錄結構。
 - **維持部分通過**：等 Orca 正式支援外掛的 MCP 伺服器。
 
 ## 觀察
