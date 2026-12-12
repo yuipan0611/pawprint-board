@@ -1,14 +1,25 @@
-# Pawprint Board
+<h1 align="center">Pawprint Board</h1>
 
-A local-first worktree canvas for Orca: worktree cards, sticky notes, blocking lines and pinned notes on one zoomable board.
+<p align="center">
+  <kbd>English ✓</kbd> ·
+  <a href="docs/intro/zh-tw.md"><kbd>繁體中文</kbd></a> ·
+  <a href="docs/intro/zh-cn.md"><kbd>简体中文</kbd></a> ·
+  <a href="docs/intro/ja.md"><kbd>日本語</kbd></a>
+</p>
 
-Keep worktrees, notes and blockers in one place. The board is a plain `.worktree-board.json` file: it saves with your workspace, works offline, and can be shared as a file.
+Pawprint Board is a community plugin for **Orca Desktop**. When a change depends on work in another Git worktree, put both worktrees on the canvas, draw an arrow from the blocker to the work it holds up, and pin a note explaining why. The board stays in a local `.worktree-board.json` file you can share with your team.
 
-**Development preview.** The canvas editor works and is covered by automated and headless browser checks. Editing a board while an agent writes it has been tested inside the Orca desktop app (1.4.299); see [Verification](#verification).
+[Install the preview](#install-the-development-preview) · [Orca marketplace status](https://orca.dev/plugins/yuipan0611/pawprint-board) · [Source code](https://github.com/yuipan0611/pawprint-board)
 
-![Design concept showing cat-paw Git branches, two worktrees, a selected sticky note with four arrows, and a pinned-notes sidebar](docs/design/pawprint-board/combined-canvas-concept.png)
+Contact [@yuipan0611](https://github.com/yuipan0611) through GitHub Issues. [Report a bug](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [Ask a question or suggest a change](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
 
-*Design concept for the cat-paw Git history beside the worktree canvas. The [Git history panel](#git-history) now implements it; see also the [design gallery](#design-gallery).*
+## Demo
+
+The checkout redesign is waiting for an API rate-limit fix. Watch the red **blocks** arrow stay attached as the worktree card moves. Select “Add rate-limit budget” in the **Git** panel to see the two files the commit changed.
+
+![The rate-limit worktree card moves with its dependency arrow attached, then the Git panel shows the commit and its changed files.](docs/screenshots/worktree-demo.gif)
+
+Recorded in Chromium with the plugin editor, a simulated Orca host, and example data. [Still image in Orca Desktop](docs/screenshots/orca-example-board.png) · [Try the example in Orca](#try-it)
 
 ## Install the development preview
 
@@ -130,11 +141,11 @@ The installed plugin lists PawMCP among Orca's MCP servers. In the Orca 1.4.299 
 | What | How | Result |
 | --- | --- | --- |
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
-| Board model, geometry, worker, document sync | `orca plugin test .`: 59 tests (parse/serialize, persistence through Orca's mock editor host, field-level merge with an outside write, text conflicts, undo that keeps outside edits, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening, Git history read from a real temporary repository in pages and without paths, detection of branch changes between pages, cat-paw layout and coat rules, 10 commits extended to 100 with rows, coats and markings unchanged, one commit's body and changed files including renames and merges, flat drawing of crowded graphs) | Pass (macOS, Orca 1.4.299; 80 with the CLI tests below) |
-| Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 61 checks, plus a [coat review sheet](#coat-review) | Pass |
-| CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, stale locks, writes through a symlink, allow list and symlinks). `orca plugin test .` also runs these 21 | Pass (Linux, Node 22; macOS, Orca 1.4.299, Node 24) |
+| Plugin test suite | `orca plugin test .` covers the board, Git history, document merging, launch hook, CLI and PawMCP | 90 passed on macOS with Orca 1.4.306 and Node 24 |
+| Browser interactions | [Headless Chromium preview](tools/preview/README.md) with a simulated Orca host. Checks include dragging, pins, conflicts, Git history and the [coat review sheet](#coat-review). | 64 passed |
+| CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts` runs CLI processes and a stdio MCP session on copies of the example board. These tests are included in the plugin suite above. | 22 passed on macOS with Node 24 |
 | Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
-| Installed plugin with its MCP server | `orca plugin update` from `main`, `orca mcp list`, PawMCP started from the install folder (allow list, append, refusal), the installed editor reopening the board, Codex agents launched by Orca ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)) | **Partial** (macOS, Orca 1.4.299). The installed server worked when started manually, and the editor showed the result after reopening. Live refresh was not checked. The terminal got an unresolved path and chat received no server configuration |
+| Installed plugin with its MCP server | `orca plugin update` from `main`, `orca mcp list`, PawMCP started from the install folder (allow list, append, refusal), the installed editor reopening the board, Codex agents launched by Orca ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)) | **Partial** (macOS, Orca 1.4.299). The installed server worked when started manually, and the editor showed the result after reopening. With manifest configuration alone, the terminal received an unresolved path and chat received no server configuration. When Codex was configured directly, the terminal and chat both updated the board, and the open canvas showed the edit ([follow-up](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md#同日複驗-codex-直接設定)) |
 | Agent launch hook inside Orca | `orca plugin dev load` from a clean clone; `orca plugin dev hook` on a real workspace; a Codex terminal launched by Orca with no prompt, then `/mcp` ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md#啟動掛鉤實測)) | Pass for terminal Codex (macOS, Orca 1.4.299, Codex 0.174.0): Codex started `cli/pawmcp.ts` from the plugin folder and listed `pawprint: connected (6 tools)`. Found and fixed: the hook overrode a `pawprint` server already in the owner's Codex config; it now leaves such launches alone |
 | Git history panel inside Orca | `orca plugin dev load` from a clean clone. `orca plugin dev request` ran `git.projects` and `git.history` in Orca's own worker process against the local projects (real `project.list`, paging, no paths or emails in the answers). `orca plugin shot --editor` captured the panel in Orca's frame drawing a real repository's history; `git.commit` also ran there on a real commit (changed files, no paths or emails; a short hash refused). `orca plugin shot --editor --act` then clicked inside Orca's frame: **Git** in the toolbar, a commit's message and a paw, each showing its card with the changed files read by the worker | Pass (macOS, Orca 1.4.299). Found and fixed: a calico arm beside a white one read as the same cat; the card hid a picked paw near the bottom of the panel |
 
@@ -180,6 +191,10 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 
 ## Design gallery
 
+![Design concept showing cat-paw Git branches, two worktrees, a selected sticky note with four arrows, and a pinned-notes sidebar](docs/design/pawprint-board/combined-canvas-concept.png)
+
+*Original design study for displaying Git history beside the worktree canvas. See the [implemented Git history panel](#git-history).*
+
 ### Sticky notes, links, and pinning
 
 ![Concept showing a sticky note with four outward arrows, a pin, and a pinned shortcut beside the board](docs/design/pawprint-board/worktree-board-connect-and-pin.png)
@@ -199,6 +214,6 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 - [Product requirements and acceptance criteria](docs/specs/pawprint-board.md)
 - [Local storage and file sharing decisions](docs/discussions/2026-12-08-storage-and-sharing.md)
 - [Git Control reference notes](docs/research/git-control-reference.md)
-- [Orca community publishing guide](https://api.onorca.dev/plugins/add)
+- [Orca community publishing guide](https://orca.dev/plugins/add)
 
 [MIT License](LICENSE)

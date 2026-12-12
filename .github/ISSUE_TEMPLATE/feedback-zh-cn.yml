@@ -1,0 +1,11 @@
+name: 提问或建议（简体中文）
+description: 向维护者提问、分享使用心得，或提出改进建议。
+assignees: [yuipan0611]
+body:
+  - type: textarea
+    id: feedback
+    attributes:
+      label: 你想问或分享什么？
+      description: 欢迎介绍你的使用场景，以及想了解或希望改进的地方。
+    validations:
+      required: true
