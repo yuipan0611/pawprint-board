@@ -1,0 +1,29 @@
+<h1 align="center">Pawprint Board</h1>
+
+<p align="center">
+  <a href="../../README.md"><kbd>English</kbd></a> ·
+  <a href="zh-tw.md"><kbd>繁體中文</kbd></a> ·
+  <kbd>日本語 ✓</kbd>
+</p>
+
+Pawprint Board は **Orca Desktop 向けのコミュニティ製プラグイン**です。別の Git ワークツリーでの修正を待っているときは、両方のワークツリーをボードに置き、修正する側から待っている側へ矢印を引けます。理由を書いた付箋をピン留めしておけば、後から見た人にも依存関係が伝わります。ボードはローカルの `.worktree-board.json` ファイルとしてチームで共有できます。
+
+[Orca マーケットプレイスの掲載状況](https://orca.dev/plugins/yuipan0611/pawprint-board) · [GitHub のソースコード](https://github.com/yuipan0611/pawprint-board) · [使い方の詳細（英語）](../../README.md#using-the-board)
+
+## デモ
+
+決済画面のリニューアルは、API のレート制限の修正待ちです。修正用のカードを動かすと、赤い **blocks** の矢印も追従します。続いて **Git** パネルで「Add rate-limit budget」のコミットを選ぶと、変更された 2 つのファイルを確認できます。
+
+![カードを動かすと依存関係の矢印が追従し、Git パネルに選んだコミットの変更ファイルが表示される。](../screenshots/worktree-demo.gif)
+
+サンプルデータを使い、Orca ホストを模した Chromium 環境で実際のエディターの操作を収録しました。[Orca Desktop でのスクリーンショット](../screenshots/orca-example-board.png)
+
+## Orca で試す
+
+Orca Desktop 1.4.276 以降が必要です。ターミナルで開発プレビュー版をインストールし、Orca のタブバーの **+** から **Pawprint Board (example)** を選ぶと、サンプルのボードが開きます。
+
+```sh
+orca plugin install yuipan0611/pawprint-board@main
+```
+
+メンテナーは [@yuipan0611](https://github.com/yuipan0611) です。お問い合わせには英語または繁体字中国語をご利用ください。[不具合を報告する](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [質問や改善案を送る](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)

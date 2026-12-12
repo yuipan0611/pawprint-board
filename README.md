@@ -1,18 +1,24 @@
-# Pawprint Board
+<h1 align="center">Pawprint Board</h1>
 
-Pawprint Board is a community plugin for Orca Desktop. Link Git worktrees and sticky notes on a zoomable canvas, pin notes for quick access, and explore Git history in the cat-paw panel.
+<p align="center">
+  <kbd>English ✓</kbd> ·
+  <a href="docs/intro/zh-tw.md"><kbd>繁體中文</kbd></a> ·
+  <a href="docs/intro/ja.md"><kbd>日本語</kbd></a>
+</p>
 
-Maintained by [@yuipan0611](https://github.com/yuipan0611). Questions and feedback are welcome in English or 繁體中文.
+Pawprint Board is a community plugin for **Orca Desktop**. When a change depends on work in another Git worktree, put both worktrees on the canvas, draw an arrow from the blocker to the work it holds up, and pin a note explaining why. The board stays in a local `.worktree-board.json` file you can share with your team.
 
-[Orca marketplace status](https://orca.dev/plugins/yuipan0611/pawprint-board) · [Report a bug / 回報問題](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [Ask a question or share feedback / 提問與建議](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
+[Install the preview](#install-the-development-preview) · [Orca marketplace status](https://orca.dev/plugins/yuipan0611/pawprint-board) · [Source code](https://github.com/yuipan0611/pawprint-board)
 
-Keep worktrees, notes and blockers in one place. The board is a plain `.worktree-board.json` file: it saves with your workspace, works offline, and can be shared as a file.
+Maintained by [@yuipan0611](https://github.com/yuipan0611). Questions and feedback are welcome in English or Traditional Chinese. [Report a bug](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [Ask a question or suggest a change](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
 
-**Development preview.** The canvas editor works and is covered by automated and headless browser checks. Editing a board while an agent writes it has been tested inside the Orca desktop app (1.4.299); see [Verification](#verification).
+## Demo
 
-![Design concept showing cat-paw Git branches, two worktrees, a selected sticky note with four arrows, and a pinned-notes sidebar](docs/design/pawprint-board/combined-canvas-concept.png)
+The checkout redesign is waiting for an API rate-limit fix. Watch the red **blocks** arrow stay attached as the worktree card moves. Select “Add rate-limit budget” in the **Git** panel to see the two files the commit changed.
 
-*Design concept for the cat-paw Git history beside the worktree canvas. The [Git history panel](#git-history) now implements it; see also the [design gallery](#design-gallery).*
+![The rate-limit worktree card moves with its dependency arrow attached, then the Git panel shows the commit and its changed files.](docs/screenshots/worktree-demo.gif)
+
+Recorded in Chromium with the plugin editor, a simulated Orca host, and example data. [Still image in Orca Desktop](docs/screenshots/orca-example-board.png) · [Try the example in Orca](#try-it)
 
 ## Install the development preview
 
@@ -183,6 +189,10 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 - Note resizing and multi-select.
 
 ## Design gallery
+
+![Design concept showing cat-paw Git branches, two worktrees, a selected sticky note with four arrows, and a pinned-notes sidebar](docs/design/pawprint-board/combined-canvas-concept.png)
+
+*Original design study for displaying Git history beside the worktree canvas. See the [implemented Git history panel](#git-history).*
 
 ### Sticky notes, links, and pinning
 
