@@ -217,6 +217,7 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 - [Product requirements and acceptance criteria](docs/specs/pawprint-board.md)
 - [Local storage and file sharing decisions](docs/discussions/2026-12-08-storage-and-sharing.md)
 - [Git Control reference notes](docs/research/git-control-reference.md)
+- [Publishing and updating Pawprint Board on the Orca marketplace (繁體中文)](docs/specs/orca-marketplace.md)
 - [Orca community publishing guide](https://orca.dev/plugins/add)
 
 [MIT License](LICENSE)
