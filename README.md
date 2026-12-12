@@ -1,6 +1,10 @@
 # Pawprint Board
 
-A local-first worktree canvas for Orca: worktree cards, sticky notes, blocking lines and pinned notes on one zoomable board.
+Pawprint Board is a community plugin for Orca Desktop. Link Git worktrees and sticky notes on a zoomable canvas, pin notes for quick access, and explore Git history in the cat-paw panel.
+
+Maintained by [@yuipan0611](https://github.com/yuipan0611). Questions and feedback are welcome in English or 繁體中文.
+
+[Orca marketplace status](https://orca.dev/plugins/yuipan0611/pawprint-board) · [Report a bug / 回報問題](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [Ask a question or share feedback / 提問與建議](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
 
 Keep worktrees, notes and blockers in one place. The board is a plain `.worktree-board.json` file: it saves with your workspace, works offline, and can be shared as a file.
 
@@ -199,6 +203,6 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 - [Product requirements and acceptance criteria](docs/specs/pawprint-board.md)
 - [Local storage and file sharing decisions](docs/discussions/2026-12-08-storage-and-sharing.md)
 - [Git Control reference notes](docs/research/git-control-reference.md)
-- [Orca community publishing guide](https://api.onorca.dev/plugins/add)
+- [Orca community publishing guide](https://orca.dev/plugins/add)
 
 [MIT License](LICENSE)

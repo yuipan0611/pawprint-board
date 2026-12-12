@@ -1,0 +1,17 @@
+name: Bug report / 回報問題
+description: Report a problem with Pawprint Board in Orca Desktop. 回報使用外掛時遇到的問題。
+labels: [bug]
+assignees: [yuipan0611]
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened? / 發生了什麼事？
+      description: What did you do, what did you expect, and what did you see? 請描述操作步驟、預期結果與實際結果。
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions / 版本（選填）
+      description: If known, include your Orca Desktop version, Pawprint Board version, and operating system. 如果方便，請提供 Orca、外掛及作業系統版本。
