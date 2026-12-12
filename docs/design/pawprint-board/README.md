@@ -16,3 +16,5 @@ The combined view keeps the Git history beside the board. Git parent links stay 
 Branch paths can reuse six natural coats. Names, markings, and selection help readers track dense graphs. As a path grows, the renderer can add new markings of the same scale, choosing them from a fixed set with a deterministic per-path sequence.
 
 [Palette and rendering rules](git-graph-cat-paw-palette.md) · [Product requirements](../../specs/pawprint-board.md)
+
+設計工具列和操作元件時，請依照[四語元件與操作提示規格](../../specs/component-localization.md)。其中收錄 Git 工具列六個操作的四語設計草案。目前 Git 面板已支援重新整理本機歷史，完整工具列仍待實作。
