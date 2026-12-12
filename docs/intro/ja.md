@@ -23,10 +23,10 @@ Pawprint Board は **Orca Desktop 向けのコミュニティ製プラグイン*
 
 ## Orca で試す
 
-Orca Desktop 1.4.276 以降が必要です。ターミナルで開発プレビュー版をインストールし、Orca のタブバーの **+** から **Pawprint Board (example)** を選ぶと、サンプルのボードが開きます。
+Orca Desktop 1.4.276 以降が必要です。ターミナルでマーケットプレイス版をインストールし、Orca のタブバーの **+** から **Pawprint Board (example)** を選ぶと、サンプルのボードが開きます。
 
 ```sh
-orca plugin install yuipan0611/pawprint-board@main
+orca plugin install yuipan0611.pawprint-board
 ```
 
 Git パネルでは、ブランチの選択、現在のコミットへの移動、フェッチ、プル、プッシュ、再読み込みができます。プルは早送りのみで、プッシュは Git の設定上の送信先が画面に表示された追跡先と一致するときだけ実行されます。ボタンにポインターを合わせるか、Tab キーでフォーカスすると説明が表示されます。

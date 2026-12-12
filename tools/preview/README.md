@@ -15,6 +15,8 @@ node tools/preview/build.mjs "$PWD" "$OUT" /path/to/node_modules/typescript
 node tools/preview/drive.mjs "$OUT" "$PWD" /path/to/node_modules/playwright-core "$OUT/shots"
 ```
 
+卡片盒的互動檢查涵蓋四語工具列、框選分組、整盒搬移、便利貼進出框、解散、匯出與重開。測試使用隨附的公開範例。
+
 The driver opens the shipped example board and checks editor behaviour and browser errors: arrows on selection, link preview, snap and highlight, cancel by blank drop or Esc,
 blocks/reference lines, lines following a moved card, note create/edit/discard, pin, create and
 pin, focus from the pinned list, unpin, the three backgrounds, the worktree picker, Open, PR link

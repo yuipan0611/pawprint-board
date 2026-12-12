@@ -23,10 +23,10 @@ Pawprint Board 是 **Orca Desktop 的社区插件**。如果一个功能要等�
 
 ## 在 Orca 中试用
 
-需要 Orca Desktop 1.4.276 或更高版本。在终端运行以下命令安装开发预览版，然后点击 Orca 标签栏的 **+**，选择 **Pawprint Board (example)** 打开示例画布。
+需要 Orca Desktop 1.4.276 或更高版本。在终端运行以下命令安装市集版，然后点击 Orca 标签栏的 **+**，选择 **Pawprint Board (example)** 打开示例画布。
 
 ```sh
-orca plugin install yuipan0611/pawprint-board@main
+orca plugin install yuipan0611.pawprint-board
 ```
 
 Git 面板可选择分支、定位当前提交、获取、拉取、推送和刷新。拉取仅允许快进，只有 Git 的推送目标与面板上显示的跟踪分支一致时才会推送。将鼠标移到按钮上，或按 Tab 聚焦，即可阅读操作说明。
