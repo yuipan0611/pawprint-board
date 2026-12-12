@@ -355,8 +355,32 @@ page = await open('board=example&gitpage=10')
 await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
 await page.waitForSelector('.git-row')
 check('the Git button opens the history panel with a project picker and paws',
-  (await page.locator('.gitpanel select option').allInnerTexts()).join() === 'demo-shop' && (await count(page, '.paw')) > 0)
+  (await page.locator('.git-project option').allInnerTexts()).join() === 'demo-shop' && (await count(page, '.paw')) > 0)
 check('the first page shows 10 commits and offers older ones', (await count(page, '.git-row')) === 10 && (await count(page, '.git-more')) === 1)
+// Check the native selects with a long label at the actual panel width. The entire
+// decorated control, including either icon, must still open the select.
+const alignedPickers = await page.locator('.git-field').evaluateAll(fields => fields.length === 2 && fields.every(field => {
+  const select = field.querySelector('select')
+  const original = select.value
+  const longName = new Option('feature/long-project-and-branch-name-遠端分支', 'layout-check', true, true)
+  select.add(longName)
+  try {
+    const rect = select.getBoundingClientRect()
+    const [leading, arrow] = [...field.querySelectorAll('svg')].map(icon => icon.getBoundingClientRect())
+    const center = box => box.y + box.height / 2
+    const style = getComputedStyle(select)
+    return Math.abs(center(rect) - center(arrow)) < 1 && Math.abs(center(rect) - center(leading)) < 1
+      && rect.right - arrow.right >= 9 && leading.left - rect.left >= 9
+      && style.textAlignLast === 'center' && style.paddingInlineStart === style.paddingInlineEnd
+      && parseFloat(style.paddingInlineEnd) > rect.right - arrow.left
+      && [leading, arrow].every(box => document.elementFromPoint(box.x + box.width / 2, center(box)) === select)
+      && (!select.dataset.gitTool || rect.right < document.querySelector('[data-git-tool="locate"]').getBoundingClientRect().left)
+  } finally {
+    longName.remove()
+    select.value = original
+  }
+}))
+check('both Git pickers center their labels and icons and keep long names clear of the chevron', alignedPickers)
 // Everything drawn inside the first 10 rows: dots, arms' coats and every marking segment.
 const snapshot = () => page.evaluate(() => {
   const limit = 64 + 9 * 40
@@ -390,8 +414,8 @@ check('loading up to 100 commits keeps the first 10 rows, coats and markings ide
   `${markKeys.length} marked segments compared`)
 const armCoats = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.git-graph .arm')].map((arm) => [arm.dataset.key, arm.dataset.coat])))
 const coatsBefore = await armCoats()
-await page.locator('.gitpanel button[title="Reload history"]').click()
-await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+await page.locator('[data-git-tool="refresh"]').click()
+await page.waitForFunction(() => !document.querySelector('[data-git-tool="refresh"]').disabled)
 const coatsAfter = await armCoats()
 check('reloading keeps every path\'s coat', Object.keys(coatsAfter).length > 0 && Object.entries(coatsAfter).every(([key, coat]) => coatsBefore[key] === coat))
 await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
@@ -447,7 +471,7 @@ await page.setViewportSize({ width: 1280, height: 760 })
 await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
 const requested = (await page.evaluate(() => window.__requests)).filter((r) => r.name === 'git.commit').map((r) => r.input.hash)
 check('each commit\'s details are read only once', requested.length >= 2 && new Set(requested).size === requested.length, `${requested.length} requests`)
-await page.locator('.git-branch', { hasText: 'fix/api-rate-limits' }).first().click()
+await page.getByRole('button', { name: 'Local branch · fix/api-rate-limits', exact: true }).first().click()
 for (const bg of ['paper', 'white', 'dark']) {
   await page.locator(`.toolbar button[title="${bg === 'paper' ? 'Warm paper' : bg === 'white' ? 'White' : 'Dark'} background"]`).click()
   await page.waitForTimeout(80)
@@ -493,8 +517,8 @@ await page.locator('.git-problem').waitFor()
 check('a changed history preserves the current rows and asks for reload',
   (await count(page, '.git-row')) === 2 && await page.locator('.git-more').isDisabled()
   && (await page.locator('.git-problem').innerText()).includes('Reload history'))
-await page.locator('.gitpanel button[title="Reload history"]').click()
-await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+await page.locator('[data-git-tool="refresh"]').click()
+await page.waitForFunction(() => !document.querySelector('[data-git-tool="refresh"]').disabled)
 check('reloading after a branch moves shows the new tip and clears the warning',
   (await page.locator('.git-row .t').first().innerText()) === 'New tip' && (await count(page, '.git-problem')) === 0)
 await page.close()
@@ -515,8 +539,8 @@ for (let rows = 50; rows < 550; rows += 50) {
   await page.waitForFunction((expected) => document.querySelectorAll('.git-row').length === expected, rows + 50)
 }
 await page.locator('.git-row[data-row="525"] .t').evaluate((button) => button.click())
-await page.locator('.gitpanel button[title="Reload history"]').click()
-await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+await page.locator('[data-git-tool="refresh"]').click()
+await page.waitForFunction(() => !document.querySelector('[data-git-tool="refresh"]').disabled)
 check('reloading 550 commits keeps the full history and its selected commit',
   (await count(page, '.git-row')) === 550 && (await cardText()).includes('History row 526'))
 await page.close()
@@ -536,6 +560,78 @@ check('the coat review draws 12 sheets; dense ones have no grain or pencil filte
   review.every((cell) => cell.coats === 'calico,white,tuxedo,black,gray,ginger'), JSON.stringify(review[0]))
 await page.screenshot({ path: `${shots}/18-coat-review.png`, fullPage: true })
 await page.close()
+
+// Shared and diverged refs on a single lane, including a remote-only ref below the paw.
+page = await open('board=example&locale=zh-Hant')
+await page.evaluate(() => {
+  const rows = window.__GIT_HISTORY__.slice(0, 4)
+  const names = [
+    ['HEAD', 'refs/heads/topic', 'refs/remotes/origin/topic', 'refs/remotes/origin/HEAD'],
+    [], ['refs/heads/review'], ['refs/remotes/origin/main']
+  ]
+  window.__GIT_HISTORY__ = rows.map((row, i) => ({ ...row, parents: rows[i + 1] ? [rows[i + 1].hash] : [], refs: names[i] }))
+})
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+await page.waitForSelector('.git-row.current')
+const panelBox = await page.locator('.gitpanel').boundingBox()
+const graphBox = await page.locator('.git-scroll').boundingBox()
+const toolsFit = await page.locator('[data-git-tool]').evaluateAll(buttons =>
+  buttons.every(btn => btn.getBoundingClientRect().height >= 24 && btn.getBoundingClientRect().height <= 25))
+check('the graph begins within 60px of the panel top with six compact controls', graphBox.y - panelBox.y <= 60 && toolsFit)
+const refRows = page.locator('.git-row')
+const cloud = refRows.nth(0).locator('[data-kind="upstream"]')
+check('current and upstream share a row; local-only and remote-only refs label their own rows',
+  await refRows.nth(0).locator('.git-badge').count() === 2 &&
+  await refRows.nth(0).locator('[data-kind="current"]').innerText() === 'topic' &&
+  await cloud.innerText() === '' && (await cloud.getAttribute('aria-label')).includes('origin/topic') &&
+  await refRows.nth(1).locator('.git-badge').count() === 0 &&
+  await refRows.nth(2).locator('[data-kind="local"]').innerText() === 'review' &&
+  await refRows.nth(3).locator('[data-kind="remote"]').innerText() === 'origin/main')
+await cloud.hover()
+const refHelp = page.getByRole('tooltip', { name: /origin\/topic/ })
+await refHelp.hover()
+await page.mouse.move(700, 300)
+await cloud.focus()
+const helpVisible = await refHelp.isVisible()
+await page.keyboard.press('Escape')
+check('remote badge help gives the full ref on hover and focus; Escape keeps focus without executing Git',
+  helpVisible && !await refHelp.isVisible() && await cloud.evaluate(button => button === document.activeElement) &&
+  await page.evaluate(() => !window.__requests.some(r => r.name === 'git.action')))
+await page.close()
+
+// Locale belongs to the Orca frame. Exercise the actual toolbar with mouse and keyboard.
+for (const [locale, fetchName] of [['en', 'Fetch'], ['zh-TW', 'Fetch · 擷取'], ['zh-Hans', 'Fetch · 获取'], ['ja', 'Fetch（フェッチ）']]) {
+  page = await open('board=example&locale=' + locale)
+  await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+  await page.waitForSelector('.git-row')
+  const controls = page.locator('[data-git-tool]')
+  const failures = []
+  let accessible = await controls.count() === 6 && await page.locator('[data-git-tool="fetch"]').getAttribute('aria-label') === fetchName
+  for (const control of await controls.all()) {
+    await control.hover()
+    const tip = page.locator('#' + await control.getAttribute('aria-describedby'))
+    const text = await tip.innerText()
+    const bounds = await tip.boundingBox()
+    const panel = await page.locator('.gitpanel').boundingBox()
+    const key = await control.getAttribute('data-git-tool')
+    if (!text || !await tip.isVisible() || bounds.x < panel.x || bounds.x + bounds.width > panel.x + panel.width) failures.push(key + ' bounds ' + JSON.stringify(bounds))
+    await tip.hover()
+    if (!await tip.isVisible()) failures.push(key + ' pointer')
+    await page.mouse.move(600, 300)
+    await control.focus()
+    if (!await tip.isVisible()) failures.push(key + ' focus')
+    await page.keyboard.press('Escape')
+    if (await tip.isVisible() || !await control.evaluate(el => document.activeElement === el)) failures.push(key + ' Escape')
+    await control.evaluate(el => el.blur())
+  }
+  check(locale + ' has six readable hover and focus tips; Escape dismisses without acting',
+    accessible && !failures.length && await page.evaluate(() => !window.__requests.some(r => r.name === 'git.action')), failures.join(', '))
+  for (const action of ['fetch', 'pull', 'push']) await page.locator('[data-git-tool="' + action + '"]').click()
+  await page.waitForFunction(() => !document.querySelector('[data-git-tool="refresh"]').disabled)
+  check(locale + ' sends the three explicit actions to the selected Git project', await page.evaluate(() =>
+    window.__requests.filter(r => r.name === 'git.action').map(r => r.input.projectId + ':' + r.input.action).join(',') === 'demo-shop:fetch,demo-shop:pull,demo-shop:push'))
+  await page.close()
+}
 
 // screenshots for the README: example board, note selected, three backgrounds
 for (const bg of ['paper', 'dark', 'white']) {

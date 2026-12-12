@@ -39,7 +39,7 @@ Orca shows the access the plugin asks for before anything runs:
 | MCP server `pawprint` | Offers [PawMCP](#memos-from-the-command-line-and-mcp-preview) to the agents Orca starts. It writes only the boards in your allow list. |
 | Agent launch hook | When Orca starts Codex in a terminal on this computer, adds PawMCP with this plugin folder's full path (`-c mcp_servers.pawprint.*`), because Orca starts plugin servers from the workspace folder, where `cli/pawmcp.ts` isn't. Other agents, SSH and WSL workspaces, command lines with shell syntax, and launches that already set `pawprint`, on the command line or in Codex's own `config.toml` (yours or the workspace's; only the server name is read), stay as they are ([worker/pawmcp-launch.ts](worker/pawmcp-launch.ts)). |
 
-Orca's workspace-write permission also covers renaming workspaces, hiding projects and running built-in commands. Pawprint Board calls only `workspace.list`, `project.list` and `workspace.open`, and runs the read-only commands `git log`, `git for-each-ref` and `git diff-tree` ([worker/main.ts](worker/main.ts), [worker/git.ts](worker/git.ts)). Paths stay in the worker; the board sees project names, branch names and commits. Approve the permissions in Orca to install this preview. Once the editor is enabled, example cards and manually added cards are available whenever the worktree picker is unavailable.
+Orca's workspace-write permission also covers renaming workspaces, hiding projects and running built-in commands. Pawprint Board calls only `workspace.list`, `project.list` and `workspace.open`, and runs Git in the selected project. Opening the panel reads history. Clicking Fetch contacts its remotes, Pull can update files, and Push sends commits to the tracked remote branch ([worker/main.ts](worker/main.ts), [worker/git.ts](worker/git.ts)). Paths stay in the worker; the board sees project names, branch names and commits. Approve the permissions in Orca to install this preview. Once the editor is enabled, example cards and manually added cards are available whenever the worktree picker is unavailable.
 
 ## Try it
 
@@ -80,16 +80,19 @@ Without that access, add a card by hand with a name and branch. It is marked **N
 
 ### Git history
 
-**Git** in the toolbar opens the history panel on the left. Pick a project at the top; the panel shows that project's local branches, newest commit first, as cat paws:
+**Git** in the toolbar opens the history panel on the left. Pick a project at the top; Auto shows the current branch and its upstream, newest commit first, as cat paws:
 
-- Each line of history is a straight cat arm with a paw at the branch tip and the branch name beside it. Branches pointing into the middle of another line are named on their commit.
+- Each line of history is a straight cat arm with a paw at its tip. Branch labels sit on the row of the commit they point to, including commits partway down an arm.
 - Each path keeps one of six coats (ginger tabby, gray tabby, black, white, tuxedo, calico), chosen from the repository and the full branch name. Neighbouring arms never get the same or a look-alike coat; with more than six branches, coats repeat on arms that are further apart.
+- Labels on the right use a target for the checkout, a branch for other local branches, a cloud for remote-tracking branches and a tag for tags. Where refs meet, the first label shows its name. Hover or focus the other symbols for their full names. Remote labels show the last fetched state.
 - White dots are commits. Gray lines join a merge to its other parent and a finished branch to the commit it started from.
-- Click a paw, an arm or a branch name to highlight that path and see its latest commit. Click a commit's message or its dot to see that commit instead. The card below the graph shows the message and its body, short hash, author, time, the branches and tags at that commit, and the files it changed (a merge lists what it brought into the line it was merged into). Click again or **×** to clear it.
+- Click a paw or an arm to highlight its path and see the latest commit. Click a branch label, commit message or dot to inspect its commit. The card below the graph shows the message and its body, short hash, author, time, the branches and tags at that commit, and the files it changed (a merge lists what it brought into the line it was merged into). Click again or **×** to clear it.
 - With six or more columns the graph is drawn flat: no grain or pencil wobble and smaller dots. Coats and markings stay the same.
 - **Load earlier commits** adds the next 50. What is already drawn stays exactly where it was, markings included. If branch tips or tags change between pages, the panel asks you to reload. **↻** reloads the number of commits already shown, or up to 50 if fewer were shown, and keeps every coat.
 
-The panel reads only your local branches with `git log`, and a picked commit's changed files with `git diff-tree`, on this computer; it does not fetch, and projects on SSH hosts are not listed. Nothing from Git is written into the board file.
+Use the branch picker to view all branches or a specific branch. Locate scrolls to the current commit. Fetch downloads remote commits, Pull fast-forwards a clean current branch, and Push sends its commits to its tracked remote branch. Refresh rereads local history. The target beside the project picker identifies the current branch and its upstream, even when viewing another branch. Hover or focus a control for help in Orca’s interface language (English, Traditional Chinese, Simplified Chinese or Japanese).
+
+Projects on this computer use their configured Git remotes and credentials. Git history stays outside the board file.
 
 ![Git history panel beside the example board: cat-paw branches with fix/api-rate-limits highlighted and its latest commit's message and changed files shown](docs/screenshots/headless-preview-git.png)
 
@@ -141,8 +144,8 @@ The installed plugin lists PawMCP among Orca's MCP servers. In the Orca 1.4.299 
 | What | How | Result |
 | --- | --- | --- |
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
-| Plugin test suite | `orca plugin test .` covers the board, Git history, document merging, launch hook, CLI and PawMCP | 90 passed on macOS with Orca 1.4.306 and Node 24 |
-| Browser interactions | [Headless Chromium preview](tools/preview/README.md) with a simulated Orca host. Checks include dragging, pins, conflicts, Git history and the [coat review sheet](#coat-review). | 64 passed |
+| Plugin test suite | `orca plugin test .` covers the board, Git history, document merging, launch hook, CLI and PawMCP | 93 passed on macOS with Orca 1.4.306 and Node 24 |
+| Browser interactions | [Headless Chromium preview](tools/preview/README.md) with a simulated Orca host. Checks include dragging, pins, conflicts, Git history and the [coat review sheet](#coat-review). | 76 passed |
 | CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts` runs CLI processes and a stdio MCP session on copies of the example board. These tests are included in the plugin suite above. | 22 passed on macOS with Node 24 |
 | Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
 | Installed plugin with its MCP server | `orca plugin update` from `main`, `orca mcp list`, PawMCP started from the install folder (allow list, append, refusal), the installed editor reopening the board, Codex agents launched by Orca ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)) | **Partial** (macOS, Orca 1.4.299). The installed server worked when started manually, and the editor showed the result after reopening. With manifest configuration alone, the terminal received an unresolved path and chat received no server configuration. When Codex was configured directly, the terminal and chat both updated the board, and the open canvas showed the edit ([follow-up](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md#同日複驗-codex-直接設定)) |
@@ -178,14 +181,14 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 | `editor/gitgraph.ts` | Git history layout: columns, paths, coats and markings, as pure functions |
 | `editor/gitpanel.ts` | The Git history panel and its SVG drawing (`graphMarkup`) |
 | `editor/sync.ts` | Document session with Orca, merging by item id |
-| `worker/main.ts`, `worker/git.ts` | Lists and opens worktrees, lists local Git projects, reads their history with `git log`, checks refs between pages with `git for-each-ref`, and reads changed files with `git diff-tree` |
+| `worker/main.ts`, `worker/git.ts` | Lists and opens worktrees, lists local Git projects, reads Git history and changed files, and handles explicit Fetch, fast-forward Pull, and Push actions |
 | `cli/` | `pawprint` CLI, PawMCP stdio server, and their shared board write layer |
 | `test/` | Node tests for the CLI and PawMCP (`node --test test/*.test.ts`) |
 | `fixtures/` | Empty and example board templates |
 
 ## Not in this preview
 
-- The Git history shows local branches only: no remote branches, no fetch. Commit details list changed files, not the diff itself.
+- Pull stops at diverged history or uncommitted changes. Push runs only when Git’s configured push destination matches the tracked remote branch shown in the toolbar. Commit details list changed files.
 - No GitHub or CI sync for PRs, no cloud sync, no multi-user editing.
 - Note resizing and multi-select.
 
@@ -217,3 +220,5 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 - [Orca community publishing guide](https://orca.dev/plugins/add)
 
 [MIT License](LICENSE)
+
+The Git toolbar uses Microsoft’s Visual Studio Code Codicons under CC BY 4.0. Pawprint embeds the original SVG paths and sets their color and size to fit the toolbar. [Codicons source](https://github.com/microsoft/vscode-codicons/tree/eb2a45d37abba1cbfc55408f76d8936a8c40a76e/src/icons) · [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)

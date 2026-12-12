@@ -41,6 +41,11 @@ export type GitCommitDetail = {
   filesTotal: number
 }
 
+export type RemoteAction = 'fetch' | 'pull' | 'push'
+export type GitTarget = { branch: string; remote: string; mergeRef: string }
+export type GitControls = { refs: string[]; head: string; target: GitTarget; headHash: string; upstream?: string }
+export type ActionStatus = 'done' | 'unchanged' | 'noRemote' | 'noUpstream' | 'pushMismatch' | 'dirty' | 'moved' | 'diverged' | 'busy' | 'failed'
+
 declare module 'orca' {
   interface PluginRequests {
     /** Git worktree workspaces Orca knows, without their paths. */
@@ -49,9 +54,14 @@ declare module 'orca' {
     'worktree.open': { input: { workspaceId: string }; output: { opened: boolean } }
     /** Git projects on this computer, without their paths. */
     'git.projects': { output: { projects: GitProject[]; truncated: boolean } }
+    'git.controls': { input: { projectId: string }; output: GitControls }
+    'git.action': {
+      input: { projectId: string; action: RemoteAction; target: GitTarget }
+      output: { status: ActionStatus }
+    }
     /** One page in Git's topological order. Send the first page's version when continuing. */
     'git.history': {
-      input: { projectId: string; skip?: number; limit?: number; version?: string }
+      input: { projectId: string; skip?: number; limit?: number; version?: string; scope?: string }
       output: { projectId: string; commits: GitCommit[]; hasMore: boolean; version: string }
     }
     /** One commit's message body and changed files. A merge is compared with its first parent. */

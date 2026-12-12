@@ -130,12 +130,14 @@ export type LayoutOptions = {
 const DEFAULT_BRANCHES = ['main', 'master', 'trunk', 'develop']
 
 function shortName(ref: string): string {
-  return ref.startsWith('refs/heads/') ? ref.slice(11) : ref
+  return ref.replace(/^refs\/(heads|remotes)\//, '')
 }
 
-function localBranches(commit: GitCommit): string[] {
-  const refs = commit.refs.filter((ref) => ref.startsWith('refs/heads/'))
+function branchRefs(commit: GitCommit): string[] {
+  const refs = commit.refs.filter(ref => ref.startsWith('refs/heads/') || (ref.startsWith('refs/remotes/') && !ref.endsWith('/HEAD')))
   return refs.sort((a, b) => {
+    const remoteOrder = Number(a.startsWith('refs/remotes/')) - Number(b.startsWith('refs/remotes/'))
+    if (remoteOrder) return remoteOrder
     const da = DEFAULT_BRANCHES.indexOf(shortName(a))
     const db = DEFAULT_BRANCHES.indexOf(shortName(b))
     if (da !== db) return (da < 0 ? 99 : da) - (db < 0 ? 99 : db)
@@ -238,7 +240,7 @@ export function layoutGraph(commits: readonly GitCommit[], options: LayoutOption
     const path = paths[pathIndex]
     if (!path.rows.length) {
       // The path's newest commit names it and picks its coat.
-      const refs = localBranches(commit)
+      const refs = branchRefs(commit)
       path.refs = refs
       path.name = refs.length ? shortName(refs[0]) : null
       path.key = `${options.repo}\u0000${refs.length ? refs[0] : `commit:${commit.hash}`}`

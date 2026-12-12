@@ -4,7 +4,11 @@
 // as the board is open.
 
 import './protocol'
-import type { GitCommit, GitCommitDetail, GitFileChange, GitProject } from './protocol'
+import type { GitCommit, GitCommitDetail, GitFileChange, GitProject, GitControls } from './protocol'
+import { gitCopy, type Tool } from './git-copy'
+import { commitRefs, refGroups, refBadge, attachRefHelp } from './git-refs'
+import { gitSelect } from './git-controls'
+import { createGitToolbar } from './git-toolbar'
 import * as GG from './gitgraph'
 
 export type GitPanel = {
@@ -128,6 +132,61 @@ export function createGitPanel(options: { preferredProject: () => string | undef
 
   const bridge = () => (globalThis as { orca?: typeof orca }).orca?.plugin
 
+  const copy = gitCopy((globalThis as { orca?: typeof orca }).orca?.locale)
+  let scope = 'auto'
+  let controls: GitControls | undefined
+  let working = false
+  let feedback = ''
+  const toolbar = createGitToolbar(copy, perform)
+  const targetLine = el('div', 'git-target')
+  const resultLine = el('div', 'git-result')
+  resultLine.setAttribute('role', 'status')
+  element.append(renderHeader(), toolbar.bar, resultLine)
+  const dismissRefHelp = attachRefHelp(element)
+
+  async function perform(tool: Tool, value?: string) {
+    if (working || loading) return
+    if (tool === 'refresh') {
+      feedback = ''
+      return projectId ? loadHistory('refresh') : loadProjects()
+    }
+    if (tool === 'branches') {
+      scope = value ?? 'auto'
+      feedback = ''
+      return loadHistory('reset')
+    }
+    if (tool === 'locate') {
+      if (!controls?.headHash) return
+      const id = projectId
+      if (!commits.some(commit => commit.hash === controls?.headHash)) {
+        scope = 'current'
+        await loadHistory('reset')
+      }
+      if (id !== projectId) return
+      const row = commits.findIndex(commit => commit.hash === controls?.headHash)
+      if (layout && row >= 0) {
+        picked = commits[row].hash
+        selected = layout.paths[layout.cells[row].path]?.key
+        reveal = true
+        render()
+      }
+      return
+    }
+    const plugin = bridge()
+    if (!plugin || !projectId || !controls) return
+    working = true
+    feedback = copy.tools[tool][0] + ' · ' + copy.working
+    render()
+    try {
+      const result = await plugin.request('git.action', { projectId, action: tool, target: controls.target }, { timeoutMs: 75000 })
+      feedback = result.status === 'done' ? copy.done[tool] : copy.status[result.status]
+    } catch {
+      feedback = copy.status.failed
+    }
+    try { await loadHistory('refresh') }
+    finally { working = false; render() }
+  }
+
   function explain(error: unknown): string {
     const code = (error as { code?: string }).code
     if (code === 'unavailable') return 'Git history is not available here. Check that Git is installed and Pawprint Board is enabled.'
@@ -184,11 +243,17 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     let nextVersion = mode === 'more' ? version : undefined
     let more = false
     try {
+      if (mode !== 'more') {
+        const fresh = await plugin.request('git.controls', { projectId: id }, { timeoutMs: 15000 })
+        if (token !== request) return
+        controls = fresh
+        if (!['auto', 'all', 'current'].includes(scope) && !controls.refs.includes(scope)) scope = 'auto'
+      }
       do {
         const result = await plugin.request(
           'git.history',
           {
-            projectId: id,
+            projectId: id, scope,
             skip: offset + loaded.length,
             limit: Math.min(500, target - loaded.length),
             ...(nextVersion === undefined ? {} : { version: nextVersion })
@@ -222,11 +287,20 @@ export function createGitPanel(options: { preferredProject: () => string | undef
 
   // ---- rendering ------------------------------------------------------------------------------
   function render() {
+    dismissRefHelp()
     const scroll = element.querySelector('.git-scroll')
     const scrollTop = scroll?.scrollTop ?? 0
     const scrollLeft = scroll?.scrollLeft ?? 0
-    element.innerHTML = ''
-    element.append(renderHeader())
+    element.firstElementChild?.replaceWith(renderHeader())
+    element.querySelector('.git-scroll')?.remove()
+    element.querySelector('.git-card')?.remove()
+    toolbar.update(controls, scope, loading !== null || working)
+    const target = controls?.target
+    const local = target?.branch.replace(/^refs\/heads\//, '') || controls?.headHash.slice(0, 8) || ''
+    const tracking = target?.remote && target?.mergeRef ? ' → ' + target.remote + '/' + target.mergeRef.replace(/^refs\/heads\//, '') : ''
+    targetLine.textContent = local + tracking
+    targetLine.title = local ? copy.ready + ' · ' + local + tracking : ''
+    resultLine.textContent = feedback
     const body = el('div', 'git-scroll')
     element.append(body)
     if (layout && commits.length) {
@@ -270,11 +344,9 @@ export function createGitPanel(options: { preferredProject: () => string | undef
 
   function renderHeader(): HTMLElement {
     const header = el('header')
-    const title = el('h2')
-    title.textContent = 'Git history'
-    header.append(title)
     if (projects && projects.length) {
       const picker = el('select', 'git-project')
+      picker.disabled = working
       picker.title = 'Project'
       picker.setAttribute('aria-label', 'Project')
       for (const project of projects) {
@@ -286,13 +358,14 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       }
       picker.addEventListener('change', () => {
         projectId = picker.value
+        scope = 'auto'
+        controls = undefined
+        feedback = ''
         void loadHistory('reset')
       })
-      header.append(picker)
+      header.append(gitSelect(picker, 'project'))
     }
-    const refresh = iconButton('↻', 'Reload history', () => (projectId ? void loadHistory('refresh') : void loadProjects()))
-    refresh.disabled = loading !== null
-    header.append(refresh, iconButton('×', 'Hide Git history', options.onClose))
+    header.append(targetLine, iconButton('×', 'Hide Git history', options.onClose))
     return header
   }
 
@@ -337,34 +410,25 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       line.dataset.row = String(row)
       line.style.left = `${GG.labelX(graph, row)}px`
       line.style.top = `${GG.rowY(row) - 11}px`
-      const tip = tips.get(row)
-      if (tip?.name) {
-        // The branch name sits beside its paw's row; it selects the path like the paw does.
-        const chip = el('button', `git-branch${selectedPath?.index === tip.index ? ' on' : ''}`)
-        chip.type = 'button'
-        const coat = el('span', 'git-coat')
-        coat.style.background = GG.COATS[tip.coat].paw
-        const label = el('span')
-        label.textContent = tip.refs.length > 1 ? `${tip.name} +${tip.refs.length - 1}` : tip.name
-        chip.title = tip.refs.map((ref) => ref.replace(/^refs\/heads\//, '')).join(', ')
-        chip.append(coat, label)
-        chip.addEventListener('click', () => select(tip.key))
-        line.append(chip)
-      } else {
-        // A branch pointing into the middle of a path has no paw; name it on its commit.
-        for (const ref of commit.refs) {
-          if (!ref.startsWith('refs/heads/')) continue
-          const chip = el('span', 'git-ref')
-          chip.textContent = ref.slice(11)
-          line.append(chip)
-        }
-      }
       const text = el('button', 't')
       text.type = 'button'
       text.textContent = commit.subject || '(no message)'
       text.title = `${commit.subject}\n${commit.hash.slice(0, 7)} · ${commit.author}`
       text.addEventListener('click', () => pick(row))
-      line.append(text)
+      const summary = el('div', 'git-summary')
+      const author = el('span', 'git-author')
+      author.textContent = commit.author
+      summary.append(text, author)
+      line.append(summary)
+      if (commit.refs.includes('HEAD')) line.classList.add('current')
+      const groups = refGroups(commitRefs(commit, controls))
+      if (groups.length) {
+        const badges = el('div', 'git-badges')
+        const tip = tips.get(row)
+        const choose = () => tip ? select(tip.key) : pick(row)
+        groups.forEach((group, index) => badges.append(refBadge(group, copy.refs, index === 0, choose)))
+        line.append(badges)
+      }
       canvas.append(line)
     })
     return canvas
@@ -404,14 +468,10 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     meta.title = `${commit.hash}\n${date.toLocaleString()}`
     card.append(head, label, subject, meta)
 
-    const names = commit.refs.filter((ref) => ref.startsWith('refs/heads/') || ref.startsWith('refs/tags/'))
-    if (names.length) {
+    const marks = commitRefs(commit, controls)
+    if (marks.length) {
       const refs = el('div', 'git-card-refs')
-      for (const ref of names) {
-        const chip = el('span', 'git-ref')
-        chip.textContent = ref.startsWith('refs/tags/') ? `tag ${ref.slice(10)}` : ref.slice(11)
-        refs.append(chip)
-      }
+      for (const mark of marks) refs.append(refBadge([mark], copy.refs, true))
       card.append(refs)
     }
 
