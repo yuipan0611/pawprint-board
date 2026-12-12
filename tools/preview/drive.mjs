@@ -355,7 +355,7 @@ page = await open('board=example&gitpage=10')
 await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
 await page.waitForSelector('.git-row')
 check('the Git button opens the history panel with a project picker and paws',
-  (await page.locator('.gitpanel select option').allInnerTexts()).join() === 'demo-shop' && (await count(page, '.paw')) > 0)
+  (await page.locator('.git-project option').allInnerTexts()).join() === 'demo-shop' && (await count(page, '.paw')) > 0)
 check('the first page shows 10 commits and offers older ones', (await count(page, '.git-row')) === 10 && (await count(page, '.git-more')) === 1)
 // Everything drawn inside the first 10 rows: dots, arms' coats and every marking segment.
 const snapshot = () => page.evaluate(() => {
@@ -390,8 +390,8 @@ check('loading up to 100 commits keeps the first 10 rows, coats and markings ide
   `${markKeys.length} marked segments compared`)
 const armCoats = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.git-graph .arm')].map((arm) => [arm.dataset.key, arm.dataset.coat])))
 const coatsBefore = await armCoats()
-await page.locator('.gitpanel button[title="Reload history"]').click()
-await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+await page.locator('[data-git-tool="refresh"]').click()
+await page.waitForFunction(() => !document.querySelector('[data-git-tool="refresh"]').disabled)
 const coatsAfter = await armCoats()
 check('reloading keeps every path\'s coat', Object.keys(coatsAfter).length > 0 && Object.entries(coatsAfter).every(([key, coat]) => coatsBefore[key] === coat))
 await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
@@ -493,8 +493,8 @@ await page.locator('.git-problem').waitFor()
 check('a changed history preserves the current rows and asks for reload',
   (await count(page, '.git-row')) === 2 && await page.locator('.git-more').isDisabled()
   && (await page.locator('.git-problem').innerText()).includes('Reload history'))
-await page.locator('.gitpanel button[title="Reload history"]').click()
-await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+await page.locator('[data-git-tool="refresh"]').click()
+await page.waitForFunction(() => !document.querySelector('[data-git-tool="refresh"]').disabled)
 check('reloading after a branch moves shows the new tip and clears the warning',
   (await page.locator('.git-row .t').first().innerText()) === 'New tip' && (await count(page, '.git-problem')) === 0)
 await page.close()
@@ -515,8 +515,8 @@ for (let rows = 50; rows < 550; rows += 50) {
   await page.waitForFunction((expected) => document.querySelectorAll('.git-row').length === expected, rows + 50)
 }
 await page.locator('.git-row[data-row="525"] .t').evaluate((button) => button.click())
-await page.locator('.gitpanel button[title="Reload history"]').click()
-await page.waitForFunction(() => !document.querySelector('.gitpanel button[title="Reload history"]').disabled)
+await page.locator('[data-git-tool="refresh"]').click()
+await page.waitForFunction(() => !document.querySelector('[data-git-tool="refresh"]').disabled)
 check('reloading 550 commits keeps the full history and its selected commit',
   (await count(page, '.git-row')) === 550 && (await cardText()).includes('History row 526'))
 await page.close()
@@ -536,6 +536,40 @@ check('the coat review draws 12 sheets; dense ones have no grain or pencil filte
   review.every((cell) => cell.coats === 'calico,white,tuxedo,black,gray,ginger'), JSON.stringify(review[0]))
 await page.screenshot({ path: `${shots}/18-coat-review.png`, fullPage: true })
 await page.close()
+
+// Locale belongs to the Orca frame. Exercise the actual toolbar with mouse and keyboard.
+for (const [locale, fetchName] of [['en', 'Fetch'], ['zh-TW', 'Fetch · 擷取'], ['zh-Hans', 'Fetch · 获取'], ['ja', 'Fetch（フェッチ）']]) {
+  page = await open('board=example&locale=' + locale)
+  await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+  await page.waitForSelector('.git-row')
+  const controls = page.locator('[data-git-tool]')
+  const failures = []
+  let accessible = await controls.count() === 6 && await page.locator('[data-git-tool="fetch"]').getAttribute('aria-label') === fetchName
+  for (const control of await controls.all()) {
+    await control.hover()
+    const tip = page.locator('#' + await control.getAttribute('aria-describedby'))
+    const text = await tip.innerText()
+    const bounds = await tip.boundingBox()
+    const panel = await page.locator('.gitpanel').boundingBox()
+    const key = await control.getAttribute('data-git-tool')
+    if (!text || !await tip.isVisible() || bounds.x < panel.x || bounds.x + bounds.width > panel.x + panel.width) failures.push(key + ' bounds ' + JSON.stringify(bounds))
+    await tip.hover()
+    if (!await tip.isVisible()) failures.push(key + ' pointer')
+    await page.mouse.move(600, 300)
+    await control.focus()
+    if (!await tip.isVisible()) failures.push(key + ' focus')
+    await page.keyboard.press('Escape')
+    if (await tip.isVisible() || !await control.evaluate(el => document.activeElement === el)) failures.push(key + ' Escape')
+    await control.evaluate(el => el.blur())
+  }
+  check(locale + ' has six readable hover and focus tips; Escape dismisses without acting',
+    accessible && !failures.length && await page.evaluate(() => !window.__requests.some(r => r.name === 'git.action')), failures.join(', '))
+  for (const action of ['fetch', 'pull', 'push']) await page.locator('[data-git-tool="' + action + '"]').click()
+  await page.waitForFunction(() => !document.querySelector('[data-git-tool="refresh"]').disabled)
+  check(locale + ' sends the three explicit actions to the selected Git project', await page.evaluate(() =>
+    window.__requests.filter(r => r.name === 'git.action').map(r => r.input.projectId + ':' + r.input.action).join(',') === 'demo-shop:fetch,demo-shop:pull,demo-shop:push'))
+  await page.close()
+}
 
 // screenshots for the README: example board, note selected, three backgrounds
 for (const bg of ['paper', 'dark', 'white']) {

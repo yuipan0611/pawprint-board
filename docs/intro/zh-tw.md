@@ -27,4 +27,6 @@ Pawprint Board 是 **Orca Desktop 的社群外掛**。當一個功能得等另�
 orca plugin install yuipan0611/pawprint-board@main
 ```
 
+Git 面板可選擇分支、定位目前提交、擷取、拉取、推送及重新整理。拉取只允許快轉，推送會送到目前分支追蹤的遠端分支。滑鼠移到按鈕上，或用 Tab 聚焦，即可閱讀操作說明。
+
 你可以透過 GitHub Issues 聯繫維護者 [@yuipan0611](https://github.com/yuipan0611)。[回報問題](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [提問或給建議](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)

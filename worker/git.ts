@@ -1,9 +1,9 @@
 // Reads a project's local branch history and one commit's details with the `git` command.
-// Read-only Git commands with fixed arguments, no shell, no pager, signatures off.
+// History uses local reads. Remote actions use argument arrays and the selected project’s own upstream.
 // Nothing here returns the repository's path or an email address.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import type { GitCommit, GitCommitDetail, GitFileChange } from '../editor/protocol'
+import type { GitCommit, GitCommitDetail, GitFileChange, GitControls, GitTarget, RemoteAction, ActionStatus } from '../editor/protocol'
 
 const FIELD = '\x1f'
 const RECORD = '\x1e'
@@ -19,22 +19,22 @@ function historyChanged(): Error {
   return Object.assign(new Error('Git history changed. Reload before loading earlier commits.'), { code: 'conflict' })
 }
 
-async function historyVersion(repoPath: string, signal?: AbortSignal): Promise<string> {
+async function historyVersion(repoPath: string, signal?: AbortSignal, revisions: string[] = []): Promise<string> {
   // Branch tips determine the traversal. Tags and the checked-out branch also affect the labels.
   const refs = await runGit(
     repoPath,
-    ['for-each-ref', '--sort=refname', '--format=%(objectname) %(refname) %(HEAD)', 'refs/heads', 'refs/tags', 'refs/replace'],
+    ['for-each-ref', '--sort=refname', '--format=%(objectname) %(refname) %(HEAD)', 'refs/heads', 'refs/remotes', 'refs/tags', 'refs/replace'],
     signal,
     'Git could not read this project.'
   )
-  return createHash('sha256').update(refs).digest('hex')
+  return createHash('sha256').update(JSON.stringify([refs, revisions])).digest('hex')
 }
 
-export function logArgs(skip: number, limit: number): string[] {
+export function logArgs(skip: number, limit: number, revisions = ['--branches']): string[] {
   return [
     '-c', 'log.showSignature=false',
     '-c', 'core.quotePath=false',
-    'log', '--branches', '--topo-order', '--decorate=full', '--no-color',
+    'log', ...revisions, '--topo-order', '--decorate=full', '--no-color',
     `--format=${FORMAT}`, `--skip=${skip}`, `--max-count=${limit + 1}`
   ]
 }
@@ -98,7 +98,7 @@ export function parseNameStatus(output: string): GitFileChange[] {
   return files
 }
 
-function runGit(repoPath: string, args: string[], signal: AbortSignal | undefined, failure: string): Promise<string> {
+function runGit(repoPath: string, args: string[], signal: AbortSignal | undefined, failure: string, timeout = TIMEOUT_MS): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       'git',
@@ -106,16 +106,17 @@ function runGit(repoPath: string, args: string[], signal: AbortSignal | undefine
       {
         cwd: repoPath,
         signal,
-        timeout: TIMEOUT_MS,
+        timeout,
         maxBuffer: 16 * 1024 * 1024,
         windowsHide: true,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }
+        env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }
       },
-      (error, stdout) => {
+      (error, stdout, stderr) => {
         if (error) {
           const missing = (error as { code?: unknown }).code === 'ENOENT'
           const message = missing ? 'Git is not installed or not on PATH.' : failure
-          reject(Object.assign(new Error(message), { code: missing ? 'unavailable' : 'action_failed' }))
+          const diverged = /not possible to fast-forward|non-fast-forward|\[rejected\].*fetch first/i.test(stderr + '\n' + stdout)
+          reject(Object.assign(new Error(message), { code: missing ? 'unavailable' : 'action_failed', diverged }))
           return
         }
         resolve(String(stdout))
@@ -126,13 +127,14 @@ function runGit(repoPath: string, args: string[], signal: AbortSignal | undefine
 
 export async function readHistory(
   repoPath: string,
-  options: { skip: number; limit: number; version?: string; signal?: AbortSignal }
+  options: { skip: number; limit: number; version?: string; scope?: string; signal?: AbortSignal }
 ): Promise<{ commits: GitCommit[]; hasMore: boolean; version: string }> {
   const { skip, limit, version, signal } = options
-  const before = await historyVersion(repoPath, signal)
+  const revisions = options.scope === undefined ? ['--branches'] : await scopedRevisions(repoPath, options.scope, signal)
+  const before = await historyVersion(repoPath, signal, revisions)
   if (version !== undefined && before !== version) throw historyChanged()
-  const commits = parseLog(await runGit(repoPath, logArgs(skip, limit), signal, 'Git could not read this project.'))
-  if (await historyVersion(repoPath, signal) !== before) throw historyChanged()
+  const commits = revisions.length ? parseLog(await runGit(repoPath, [...logArgs(skip, limit, revisions), '--'], signal, 'Git could not read this project.')) : []
+  if (await historyVersion(repoPath, signal, revisions) !== before) throw historyChanged()
   return { commits: commits.slice(0, limit), hasMore: commits.length > limit, version: before }
 }
 
@@ -170,5 +172,65 @@ export async function readCommit(
     body: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY)}…` : body,
     files: files.slice(0, MAX_FILES),
     filesTotal: files.length
+  }
+}
+
+// The renderer supplies only a registered project ID and a selected ref. Resolve both the
+// actual repository and the current upstream on this host before executing any operation.
+export async function gitControls(path: string, signal?: AbortSignal): Promise<GitControls> {
+  const read = (args: string[]) => runGit(path, args, signal, 'Could not read Git references.')
+  const [rows, head, headHash] = await Promise.all([
+    read(['for-each-ref', '--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(symref)', 'refs/heads', 'refs/remotes']),
+    read(['symbolic-ref', '-q', 'HEAD']).then(s => s.trim(), () => ''),
+    read(['rev-parse', '--verify', 'HEAD']).then(s => s.trim(), () => '')
+  ])
+  const refs = rows.trimEnd().split('\n').filter(Boolean).map(line => line.split('\t'))
+  const current = refs.find(([ref]) => ref === head)
+  return { refs: refs.filter(row => !row[3]).map(row => row[0]), head, headHash,
+    target: { branch: head, remote: current?.[1] || '', mergeRef: current?.[2] || '' } }
+}
+
+async function scopedRevisions(path: string, scope: string, signal?: AbortSignal): Promise<string[]> {
+  const { refs, headHash } = await gitControls(path, signal)
+  if (scope === 'all') return ['--branches', '--remotes', ...(headHash ? [headHash] : [])]
+  if (scope === 'current') return headHash ? [headHash] : []
+  if (scope === 'auto') {
+    if (!headHash) return []
+    const upstream = await runGit(path, ['rev-parse', '--verify', '@{upstream}'], signal, '').catch(() => '')
+    return [headHash, ...(upstream ? [upstream.trim()] : [])]
+  }
+  if (refs.includes(scope)) return [scope]
+  throw Object.assign(new Error('The selected branch is unavailable.'), { code: 'invalid_params' })
+}
+
+const activeRepositories = new Set<string>()
+
+export async function remoteAction(path: string, action: RemoteAction, expected: GitTarget, signal?: AbortSignal): Promise<ActionStatus> {
+  if (activeRepositories.has(path)) return 'busy'
+  activeRepositories.add(path)
+  const git = (args: string[]) => runGit(path, args, signal, 'Git operation failed.', 55000)
+  try {
+    if (action === 'fetch') {
+      if (!(await git(['remote'])).trim()) return 'noRemote'
+      await git(['-c', 'fetch.prune=false', 'fetch', '--all', '--no-prune', '--no-recurse-submodules'])
+      return 'done'
+    }
+    const { target, headHash } = await gitControls(path, signal)
+    if (!headHash || !target.remote || target.remote === '.' || !target.mergeRef.startsWith('refs/heads/')) return 'noUpstream'
+    if (target.branch !== expected.branch || target.remote !== expected.remote || target.mergeRef !== expected.mergeRef) return 'moved'
+    if (action === 'pull') {
+      if (await git(['status', '--porcelain', '--untracked-files=normal'])) return 'dirty'
+      await git(['pull', '--ff-only', '--no-rebase', '--no-autostash', '--no-recurse-submodules', '--', target.remote, target.mergeRef])
+      return (await git(['rev-parse', 'HEAD'])).trim() === headHash ? 'unchanged' : 'done'
+    }
+    // An explicit, non-forced refspec only sends the confirmed tip to its tracked branch.
+    const result = await git(['push', '--porcelain', '--no-follow-tags', '--recurse-submodules=no', '--', target.remote, headHash + ':' + target.mergeRef])
+    return result.split('\n').some(line => line.startsWith('=\t')) ? 'unchanged' : 'done'
+  } catch (error) {
+    if ((error as { diverged?: boolean }).diverged) return 'diverged'
+    // Raw Git errors may contain a credential-bearing remote URL or a private local path.
+    return 'failed'
+  } finally {
+    activeRepositories.delete(path)
   }
 }

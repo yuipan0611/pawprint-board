@@ -181,6 +181,16 @@ button { font: inherit; color: inherit; }
 .pb[data-git="open"] .gitpanel { display: flex; }
 .pb[data-bg="dark"] .gitpanel { --paw-line: #d8cec2; --link: #7f776d; }
 .gitpanel header { display: flex; align-items: center; gap: 6px; padding: 12px 10px 8px 14px; }
+.git-tools { display: flex; align-items: center; gap: 5px; padding: 2px 12px 5px; position: relative; z-index: 3; }
+.git-tools > div { position: relative; }
+.git-tools button.btn { display: grid; place-items: center; padding: 4px; height: 28px; width: 32px; }
+.git-tools select { max-width: 112px; }
+.git-tools :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.git-tooltip { display: none; position: absolute; top: 100%; left: 0; width: 230px; padding: 9px 11px;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 7px; box-shadow: var(--shadow); }
+.git-tools [data-tip] > .git-tooltip { display: grid; gap: 3px; }
+.git-target, .git-result { margin: 0 12px 5px; font-size: 12px; overflow-wrap: anywhere; }
+.git-target:empty, .git-result:empty { display: none; }
 .gitpanel h2 { margin: 0; flex: 1; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .gitpanel select { height: 26px; max-width: 150px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 6px;
   background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }

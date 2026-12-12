@@ -16,7 +16,7 @@ Pawprint Board 的新元件從設計起就提供 English、繁體中文、简体
 
 ## Git 工具列文案
 
-目前的 Git 面板能重新整理本機紀錄。下表是六個操作的四語文案草案，整套工具列及提示尚未交付。每格粗體是第一行，其後是提示內文。
+Git 面板已提供這六個操作，元件文案在 `editor/git-copy.ts`。自動模式顯示目前提交和追蹤的上游，Pull 只允許快轉，工作區有變更或分支分歧時會停止。下表保留四語提示的設計範例。每格粗體是第一行，其後是提示內文。
 
 實作時依實際行為校對文案：「自動」依目前分支選擇顯示範圍；若選定了特定分支，短名稱應顯示選定項目。Fetch 範例假設擷取所有遠端；若只擷取一個遠端，要顯示該遠端名稱。Pull 的整合策略由功能規格決定。選用合併時可能新增合併提交，選用變基時可能改寫本機提交，只允許快轉時則會在分歧處停止。執行前應說明實際策略，若未提交的編輯會被覆寫，應先停下並提示使用者處理。
 
@@ -25,7 +25,7 @@ Pawprint Board 的新元件從設計起就提供 English、繁體中文、简体
 | 分支篩選 | **Branches · Auto**<br>Choose which branches appear in the graph. Auto follows your current branch. | **分支 · 自動**<br>選擇圖上要顯示哪些分支。「自動」會依目前的分支調整顯示範圍。 |
 | 定位 | **Locate current commit**<br>Scroll to the commit you currently have checked out. | **定位目前的提交**<br>捲動圖表，找到你目前所在的那一筆提交。 |
 | Fetch | **Fetch**<br>Download new commits from all remotes. Your current branch and files stay as they are. | **Fetch · 擷取**<br>從所有遠端下載新的提交紀錄。目前的分支和正在編輯的檔案都會保持原樣。 |
-| Pull | **Pull**<br>Bring upstream commits into your current branch and update its files. You may need to resolve conflicts. | **Pull · 拉取**<br>把遠端提交整合進目前分支，更新工作區檔案。如果變更有衝突，可能需要你處理。 |
+| Pull | **Pull**<br>Bring upstream commits into your current branch and update its files. Fast-forward only. Stops if there are edits or the branches have diverged. | **Pull · 拉取**<br>把遠端提交整合進目前分支，更新工作區檔案。只允許快轉，有未提交變更或分支已分歧時會停下。 |
 | Push | **Push**<br>Send your current branch’s commits to the remote. Uncommitted edits stay on your computer. | **Push · 推送**<br>把目前分支上已提交的修改送到遠端。還沒提交的編輯會留在你的電腦上。 |
 | 重新整理 | **Refresh graph**<br>Redraw the graph using the Git history already on your computer. | **重新整理圖表**<br>用電腦上已有的 Git 紀錄更新畫面。 |
 
@@ -34,7 +34,7 @@ Pawprint Board 的新元件從設計起就提供 English、繁體中文、简体
 | 分支篩選 | **分支 · 自动**<br>选择图中要显示的分支。“自动”会根据当前分支调整显示范围。 | **ブランチ・自動**<br>グラフに表示するブランチを選びます。「自動」では現在のブランチに合わせて表示範囲が変わります。 |
 | 定位 | **定位当前提交**<br>滚动图表，找到你当前所在的那次提交。 | **現在のコミットを表示**<br>チェックアウト中のコミットまでグラフをスクロールします。 |
 | Fetch | **Fetch · 获取**<br>从所有远程仓库下载新的提交记录。当前分支和正在编辑的文件会保持原样。 | **Fetch（フェッチ）**<br>すべてのリモートから新しいコミットを取得します。現在のブランチと作業中のファイルはそのままです。 |
-| Pull | **Pull · 拉取**<br>把远程提交整合到当前分支，更新工作区文件。如果更改有冲突，可能需要你处理。 | **Pull（プル）**<br>リモートのコミットを現在のブランチに取り込み、作業フォルダーのファイルを更新します。競合が起きた場合は解決が必要です。 |
+| Pull | **Pull · 拉取**<br>把远程提交整合到当前分支，更新工作区文件。仅允许快进，有未提交的更改或分支已分叉时会停止。 | **Pull（プル）**<br>リモートのコミットを現在のブランチに取り込み、作業フォルダーのファイルを更新します。早送りのみで、未コミットの変更や履歴の分岐があれば停止します。 |
 | Push | **Push · 推送**<br>将当前分支上已提交的更改发送到远程仓库。尚未提交的更改会留在本机。 | **Push（プッシュ）**<br>現在のブランチのコミットをリモートに送ります。まだコミットしていない変更は手元に残ります。 |
 | 重新整理 | **刷新图表**<br>用本机已有的 Git 记录更新图表。 | **グラフを更新**<br>手元にある Git の履歴を読み直して、グラフを更新します。 |
 

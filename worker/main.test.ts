@@ -1,7 +1,7 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as worker from './main'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { parseLog, parseNameStatus, parseRefs } from './git'
 import type { GitCommit } from '../editor/protocol'
@@ -254,5 +254,63 @@ test('refuses malformed, unknown and remote commit requests', async () => {
     await assert.rejects(running.request('git.commit', { projectId: '', hash: hashes.start }))
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Fetch, fast-forward Pull and single-branch Push operate on the registered project', async () => {
+  const dir = makeRepo()
+  const peers = mkdtempSync(tmpdir() + '/pawprint-peers-')
+  const remote = peers + '/practice.git'
+  const peer = peers + '/peer'
+  const git = (cwd: string, ...args: string[]) => String(execFileSync('git', ['-c', 'user.name=Demo',
+    '-c', 'user.email=example@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd })).trim()
+  try {
+    git(peers, 'clone', '--bare', dir, remote)
+    git(dir, 'remote', 'add', 'origin', remote)
+    git(dir, 'fetch', 'origin')
+    git(dir, 'branch', '--set-upstream-to=origin/main', 'main')
+    git(peers, 'clone', remote, peer)
+    git(peer, 'commit', '--allow-empty', '-m', 'Incoming')
+    git(peer, 'push', 'origin', 'main')
+    const running = await mountWorker(worker, { host: gitHost(dir) })
+    const projectId = 'p-shop'
+    const { target } = await running.request('git.controls', { projectId }) as import('../editor/protocol').GitControls
+    const run = (action: import('../editor/protocol').RemoteAction) => running.request('git.action', { projectId, action, target })
+    const current = git(dir, 'rev-parse', 'HEAD')
+    assert.deepEqual(await run('fetch'), { status: 'done' })
+    assert.equal(git(dir, 'rev-parse', 'HEAD'), current)
+    assert.equal(git(dir, 'rev-parse', 'origin/main'), git(peer, 'rev-parse', 'HEAD'))
+    const history = async (scope: string) => (await running.request('git.history', { projectId, scope }) as { commits: GitCommit[] }).commits
+    assert.equal((await history('auto'))[0].subject, 'Incoming')
+    assert.equal((await history('refs/heads/main'))[0].hash, current)
+    assert.equal((await history('current'))[0].hash, current)
+    assert.ok((await history('all')).length > 0)
+    await assert.rejects(history('--all'))
+    await assert.rejects(running.request('git.action', { projectId: 'p-remote', action: 'push', target }))
+    // @ts-expect-error requests received at runtime must also reject unrecognized actions
+    await assert.rejects(run('reset'))
+    const pending = dir + '/local.txt'
+    writeFileSync(pending, 'Uncommitted')
+    assert.deepEqual(await run('pull'), { status: 'dirty' })
+    assert.equal(git(dir, 'rev-parse', 'HEAD'), current)
+    rmSync(pending)
+    assert.deepEqual(await run('pull'), { status: 'done' })
+    assert.deepEqual(await run('pull'), { status: 'unchanged' })
+    git(dir, 'commit', '--allow-empty', '-m', 'Outgoing')
+    assert.deepEqual(await run('push'), { status: 'done' })
+    assert.equal(git(remote, 'rev-parse', 'refs/heads/main'), git(dir, 'rev-parse', 'HEAD'))
+    assert.deepEqual(await run('push'), { status: 'unchanged' })
+    git(peer, 'pull', '--ff-only')
+    git(peer, 'commit', '--allow-empty', '-m', 'New remote change')
+    git(peer, 'push', 'origin', 'main')
+    git(dir, 'commit', '--allow-empty', '-m', 'Different local change')
+    const before = git(dir, 'rev-parse', 'HEAD')
+    assert.deepEqual(await run('pull'), { status: 'diverged' })
+    assert.deepEqual(await run('push'), { status: 'diverged' })
+    assert.equal(git(dir, 'rev-parse', 'HEAD'), before)
+    assert.equal(git(remote, 'rev-parse', 'refs/heads/main'), git(peer, 'rev-parse', 'HEAD'))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+    rmSync(peers, { recursive: true, force: true })
   }
 })

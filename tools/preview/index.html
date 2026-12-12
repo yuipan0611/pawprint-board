@@ -11,6 +11,7 @@ const worktrees = [
   { id: 'demo-ws-2', name: 'api-rate-limits', branch: 'fix/api-rate-limits', project: 'demo-shop', hostId: 'local' }
 ]
 window.orca = {
+  locale: params.get('locale') || 'en',
   document: {
     async get() { return { version: 1, readOnly: false, content: { kind: 'text', text } } },
     async session(opts) {
@@ -41,6 +42,14 @@ window.orca = {
       if (name === 'worktrees.list') return { worktrees, truncated: false }
       if (name === 'worktree.open') return { opened: true }
       if (name === 'git.projects') return { projects: [{ id: 'demo-shop', name: 'demo-shop' }], truncated: false }
+      if (name === 'git.controls') {
+        const rows = window.__GIT_HISTORY__ ?? []
+        const refs = rows.flatMap(row => row.refs.filter(ref => ref.startsWith('refs/heads/')))
+        const headRow = rows.find(row => row.refs.includes('HEAD'))
+        const head = headRow?.refs.find(ref => ref.startsWith('refs/heads/')) ?? ''
+        return { refs, head, headHash: headRow?.hash ?? '', target: { branch: head, remote: 'origin', mergeRef: head } }
+      }
+      if (name === 'git.action') return { status: 'done' }
       if (name === 'git.history') {
         // A real repository's history, read by drive.mjs; `gitpage` caps each page to test loading more.
         const all = window.__GIT_HISTORY__ ?? []

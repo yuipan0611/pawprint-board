@@ -1,12 +1,12 @@
 // The worker only exists because some host methods are worker-only and reading Git needs a
-// process. It lists worktrees and projects, opens one workspace and reads local branch history
-// with `git log`. Paths stay here; the editor only ever sees ids and names.
+// process. It resolves local Orca projects for history and user-initiated Git actions.
+// Project paths stay here.
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { GitProject, WorktreeRow } from '../editor/protocol'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { MAX_LIMIT, isCommitHash, readCommit, readHistory } from './git'
+import { gitControls, remoteAction, MAX_LIMIT, isCommitHash, readCommit, readHistory } from './git'
 import { codexConfigFiles, configDefinesPawmcp, isOnThisComputer, withPawmcp } from './pawmcp-launch'
 
 /** PawMCP in the folder Orca installed or loaded this plugin from. */
@@ -75,6 +75,11 @@ export default function activate(orca: OrcaWorkerApi) {
     return next({ ...event, command })
   })
 
+  registerBoardRequests(orca)
+}
+
+/** Board editor requests, independent of the Codex launch integration. */
+export function registerBoardRequests(orca: OrcaWorkerApi) {
   orca.panels.handle('worktrees.list', async () => {
     const result = await orca.host.call('workspace.list')
     const worktrees: WorktreeRow[] = result.workspaces
@@ -101,6 +106,22 @@ export default function activate(orca: OrcaWorkerApi) {
     return { projects: projects.map(({ id, name }) => ({ id, name })), truncated }
   })
 
+  async function resolveProject(id: unknown) {
+    const project = (await localGitProjects(orca)).projects.find(candidate => candidate.id === id)
+    if (!project) throw invalid('no Git project on this computer has that id')
+    return project.path
+  }
+
+  orca.panels.handle('git.controls', async (input, context) =>
+    gitControls(await resolveProject(input?.projectId), context?.signal))
+
+  orca.panels.handle('git.action', async (input, context) => {
+    const { action, target } = input ?? {}
+    if (!['fetch', 'pull', 'push'].includes(action) || !target) throw invalid('invalid Git action')
+    const path = await resolveProject(input.projectId)
+    return { status: await remoteAction(path, action, target, context?.signal) }
+  })
+
   orca.panels.handle('git.history', async (input, context) => {
     const projectId = typeof input?.projectId === 'string' ? input.projectId : ''
     if (!projectId) throw invalid('projectId is required')
@@ -113,7 +134,7 @@ export default function activate(orca: OrcaWorkerApi) {
     const { projects } = await localGitProjects(orca)
     const project = projects.find((candidate) => candidate.id === projectId)
     if (!project) throw invalid('no Git project on this computer has that id')
-    return { projectId, ...(await readHistory(project.path, { skip, limit, version, signal: context?.signal })) }
+    return { projectId, ...(await readHistory(project.path, { skip, limit, version, scope: input?.scope, signal: context?.signal })) }
   })
 
   orca.panels.handle('git.commit', async (input, context) => {

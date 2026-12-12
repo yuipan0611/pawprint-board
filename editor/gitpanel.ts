@@ -4,7 +4,9 @@
 // as the board is open.
 
 import './protocol'
-import type { GitCommit, GitCommitDetail, GitFileChange, GitProject } from './protocol'
+import type { GitCommit, GitCommitDetail, GitFileChange, GitProject, GitControls } from './protocol'
+import { gitCopy, type Tool } from './git-copy'
+import { createGitToolbar } from './git-toolbar'
 import * as GG from './gitgraph'
 
 export type GitPanel = {
@@ -128,6 +130,60 @@ export function createGitPanel(options: { preferredProject: () => string | undef
 
   const bridge = () => (globalThis as { orca?: typeof orca }).orca?.plugin
 
+  const copy = gitCopy((globalThis as { orca?: typeof orca }).orca?.locale)
+  let scope = 'auto'
+  let controls: GitControls | undefined
+  let working = false
+  let feedback = ''
+  const toolbar = createGitToolbar(copy, perform)
+  const targetLine = el('div', 'git-target')
+  const resultLine = el('div', 'git-result')
+  resultLine.setAttribute('role', 'status')
+  element.append(renderHeader(), toolbar.bar, targetLine, resultLine)
+
+  async function perform(tool: Tool, value?: string) {
+    if (working || loading) return
+    if (tool === 'refresh') {
+      feedback = ''
+      return projectId ? loadHistory('refresh') : loadProjects()
+    }
+    if (tool === 'branches') {
+      scope = value ?? 'auto'
+      feedback = ''
+      return loadHistory('reset')
+    }
+    if (tool === 'locate') {
+      if (!controls?.headHash) return
+      const id = projectId
+      if (!commits.some(commit => commit.hash === controls?.headHash)) {
+        scope = 'current'
+        await loadHistory('reset')
+      }
+      if (id !== projectId) return
+      const row = commits.findIndex(commit => commit.hash === controls?.headHash)
+      if (layout && row >= 0) {
+        picked = commits[row].hash
+        selected = layout.paths[layout.cells[row].path]?.key
+        reveal = true
+        render()
+      }
+      return
+    }
+    const plugin = bridge()
+    if (!plugin || !projectId || !controls) return
+    working = true
+    feedback = copy.tools[tool][0] + ' · ' + copy.working
+    render()
+    try {
+      const result = await plugin.request('git.action', { projectId, action: tool, target: controls.target }, { timeoutMs: 75000 })
+      feedback = result.status === 'done' ? copy.done[tool] : copy.status[result.status]
+    } catch {
+      feedback = copy.status.failed
+    }
+    try { await loadHistory('refresh') }
+    finally { working = false; render() }
+  }
+
   function explain(error: unknown): string {
     const code = (error as { code?: string }).code
     if (code === 'unavailable') return 'Git history is not available here. Check that Git is installed and Pawprint Board is enabled.'
@@ -184,11 +240,17 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     let nextVersion = mode === 'more' ? version : undefined
     let more = false
     try {
+      if (mode !== 'more') {
+        const fresh = await plugin.request('git.controls', { projectId: id }, { timeoutMs: 15000 })
+        if (token !== request) return
+        controls = fresh
+        if (!['auto', 'all', 'current'].includes(scope) && !controls.refs.includes(scope)) scope = 'auto'
+      }
       do {
         const result = await plugin.request(
           'git.history',
           {
-            projectId: id,
+            projectId: id, scope,
             skip: offset + loaded.length,
             limit: Math.min(500, target - loaded.length),
             ...(nextVersion === undefined ? {} : { version: nextVersion })
@@ -225,8 +287,15 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     const scroll = element.querySelector('.git-scroll')
     const scrollTop = scroll?.scrollTop ?? 0
     const scrollLeft = scroll?.scrollLeft ?? 0
-    element.innerHTML = ''
-    element.append(renderHeader())
+    element.firstElementChild?.replaceWith(renderHeader())
+    element.querySelector('.git-scroll')?.remove()
+    element.querySelector('.git-card')?.remove()
+    toolbar.update(controls, scope, loading !== null || working)
+    const target = controls?.target
+    const local = target?.branch.replace(/^refs\/heads\//, '') || controls?.headHash.slice(0, 8) || ''
+    const tracking = target?.remote && target?.mergeRef ? ' → ' + target.remote + '/' + target.mergeRef.replace(/^refs\/heads\//, '') : ''
+    targetLine.textContent = local ? copy.ready + ' · ' + local + tracking : ''
+    resultLine.textContent = feedback
     const body = el('div', 'git-scroll')
     element.append(body)
     if (layout && commits.length) {
@@ -275,6 +344,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     header.append(title)
     if (projects && projects.length) {
       const picker = el('select', 'git-project')
+      picker.disabled = working
       picker.title = 'Project'
       picker.setAttribute('aria-label', 'Project')
       for (const project of projects) {
@@ -286,13 +356,14 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       }
       picker.addEventListener('change', () => {
         projectId = picker.value
+        scope = 'auto'
+        controls = undefined
+        feedback = ''
         void loadHistory('reset')
       })
       header.append(picker)
     }
-    const refresh = iconButton('↻', 'Reload history', () => (projectId ? void loadHistory('refresh') : void loadProjects()))
-    refresh.disabled = loading !== null
-    header.append(refresh, iconButton('×', 'Hide Git history', options.onClose))
+    header.append(iconButton('×', 'Hide Git history', options.onClose))
     return header
   }
 
@@ -404,12 +475,12 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     meta.title = `${commit.hash}\n${date.toLocaleString()}`
     card.append(head, label, subject, meta)
 
-    const names = commit.refs.filter((ref) => ref.startsWith('refs/heads/') || ref.startsWith('refs/tags/'))
+    const names = commit.refs.filter(ref => ref.startsWith('refs/heads/') || ref.startsWith('refs/remotes/') || ref.startsWith('refs/tags/'))
     if (names.length) {
       const refs = el('div', 'git-card-refs')
       for (const ref of names) {
         const chip = el('span', 'git-ref')
-        chip.textContent = ref.startsWith('refs/tags/') ? `tag ${ref.slice(10)}` : ref.slice(11)
+        chip.textContent = ref.startsWith('refs/tags/') ? `tag ${ref.slice(10)}` : ref.replace(/^refs\/(heads|remotes)\//, '')
         refs.append(chip)
       }
       card.append(refs)
