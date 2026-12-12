@@ -24,7 +24,7 @@ const copies: Record<Locale, Copy> = {
     },
     auto: 'Auto', all: 'All branches', current: 'Current commit', working: 'Working…', ready: 'Current branch',
     done: { fetch: 'Fetch complete. Remote history refreshed.', pull: 'Pull complete. Local files updated.', push: 'Push complete. Remote branch updated.' },
-    status: { unchanged: 'Already up to date.', diverged: 'The branches have diverged. Inspect their histories before integrating the changes.', noRemote: 'This project has no configured remote.', noUpstream: 'Check out a branch that tracks a remote branch.', dirty: 'Commit or stash local changes before pulling.', moved: 'The current branch or its upstream changed. Check the target and try again.', busy: 'Another Git operation is running.', failed: 'Git could not finish. Check the connection, access and branch history, then refresh.' }
+    status: { unchanged: 'Already up to date.', diverged: 'The branches have diverged. Inspect their histories before integrating the changes.', noRemote: 'This project has no configured remote.', noUpstream: 'Check out a branch that tracks a remote branch.', pushMismatch: 'Push stopped. Check your Git push settings. The push destination must match the tracked branch shown above.', dirty: 'Commit or stash local changes before pulling.', moved: 'The current branch or its upstream changed. Check the target and try again.', busy: 'Another Git operation is running.', failed: 'Git could not finish. Check the connection, access and branch history, then refresh.' }
   },
   'zh-Hant': {
     graph: '圖表', refs: { current: '目前簽出位置', upstream: '目前分支的追蹤目標', local: '本機分支', remote: '遠端追蹤分支', tag: '標籤' },
@@ -38,7 +38,7 @@ const copies: Record<Locale, Copy> = {
     },
     auto: '自動', all: '所有分支', current: '目前的提交', working: '處理中…', ready: '目前分支',
     done: { fetch: '擷取完成，已重新讀取遠端紀錄。', pull: '拉取完成，工作區檔案已更新。', push: '推送完成，遠端分支已更新。' },
-    status: { unchanged: '已經是最新狀態。', diverged: '兩邊的進度已分歧。請先檢查分支紀錄，再決定如何整合。', noRemote: '這個專案尚未設定遠端。', noUpstream: '請切換到已追蹤遠端分支的本機分支。', dirty: '請先提交或暫存工作區變更，再拉取。', moved: '目前分支或追蹤目標已變動，請確認後再試。', busy: '另一個 Git 操作正在執行。', failed: 'Git 未能完成操作。請檢查連線、存取權和分支是否已分歧，再重新整理。' }
+    status: { unchanged: '已經是最新狀態。', diverged: '兩邊的進度已分歧。請先檢查分支紀錄，再決定如何整合。', noRemote: '這個專案尚未設定遠端。', noUpstream: '請切換到已追蹤遠端分支的本機分支。', pushMismatch: '已停止推送。請檢查 Git 推送設定，目的地必須與上方顯示的遠端追蹤分支相同。', dirty: '請先提交或暫存工作區變更，再拉取。', moved: '目前分支或追蹤目標已變動，請確認後再試。', busy: '另一個 Git 操作正在執行。', failed: 'Git 未能完成操作。請檢查連線、存取權和分支是否已分歧，再重新整理。' }
   },
   'zh-Hans': {
     graph: '图表', refs: { current: '当前检出位置', upstream: '当前分支的跟踪目标', local: '本地分支', remote: '远程跟踪分支', tag: '标签' },
@@ -52,7 +52,7 @@ const copies: Record<Locale, Copy> = {
     },
     auto: '自动', all: '所有分支', current: '当前提交', working: '处理中…', ready: '当前分支',
     done: { fetch: '获取完成，已刷新远程记录。', pull: '拉取完成，工作区文件已更新。', push: '推送完成，远程分支已更新。' },
-    status: { unchanged: '已经是最新状态。', diverged: '两边的进度已分叉。请先检查分支记录，再决定如何整合。', noRemote: '此项目尚未配置远程仓库。', noUpstream: '请切换到已跟踪远程分支的本地分支。', dirty: '请先提交或储藏本地更改，再拉取。', moved: '当前分支或跟踪目标已更改，请确认后重试。', busy: '另一个 Git 操作正在进行。', failed: 'Git 未能完成操作。请检查连接、访问权限和分支是否已分叉，再刷新。' }
+    status: { unchanged: '已经是最新状态。', diverged: '两边的进度已分叉。请先检查分支记录，再决定如何整合。', noRemote: '此项目尚未配置远程仓库。', noUpstream: '请切换到已跟踪远程分支的本地分支。', pushMismatch: '已停止推送。请检查 Git 推送设置，目标必须与上方显示的远程跟踪分支相同。', dirty: '请先提交或储藏本地更改，再拉取。', moved: '当前分支或跟踪目标已更改，请确认后重试。', busy: '另一个 Git 操作正在进行。', failed: 'Git 未能完成操作。请检查连接、访问权限和分支是否已分叉，再刷新。' }
   },
   ja: {
     graph: 'グラフ', refs: { current: '現在のチェックアウト先', upstream: '現在の上流ブランチ', local: 'ローカルブランチ', remote: 'リモート追跡ブランチ', tag: 'タグ' },
@@ -66,7 +66,7 @@ const copies: Record<Locale, Copy> = {
     },
     auto: '自動', all: 'すべてのブランチ', current: '現在のコミット', working: '処理中…', ready: '現在のブランチ',
     done: { fetch: 'フェッチが完了し、リモートの履歴を読み込みました。', pull: 'プルが完了し、作業ファイルを更新しました。', push: 'プッシュが完了し、リモートブランチを更新しました。' },
-    status: { unchanged: 'すでに最新の状態です。', diverged: '履歴が分岐しています。両方の履歴を確認してから統合してください。', noRemote: 'リモートが設定されていません。', noUpstream: 'リモートを追跡しているブランチに切り替えてください。', dirty: 'プルする前に、手元の変更をコミットするかスタッシュしてください。', moved: '現在のブランチか追跡先が変わりました。確認してやり直してください。', busy: '別の Git 操作を実行中です。', failed: 'Git の操作を完了できませんでした。接続、権限、履歴の分岐を確認して更新してください。' }
+    status: { unchanged: 'すでに最新の状態です。', diverged: '履歴が分岐しています。両方の履歴を確認してから統合してください。', noRemote: 'リモートが設定されていません。', noUpstream: 'リモートを追跡しているブランチに切り替えてください。', pushMismatch: 'プッシュを中止しました。Git のプッシュ先が上に表示された追跡先と一致するか確認してください。', dirty: 'プルする前に、手元の変更をコミットするかスタッシュしてください。', moved: '現在のブランチか追跡先が変わりました。確認してやり直してください。', busy: '別の Git 操作を実行中です。', failed: 'Git の操作を完了できませんでした。接続、権限、履歴の分岐を確認して更新してください。' }
   }
 }
 

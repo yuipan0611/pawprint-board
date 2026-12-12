@@ -144,7 +144,7 @@ The installed plugin lists PawMCP among Orca's MCP servers. In the Orca 1.4.299 
 | What | How | Result |
 | --- | --- | --- |
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
-| Plugin test suite | `orca plugin test .` covers the board, Git history, document merging, launch hook, CLI and PawMCP | 92 passed on macOS with Orca 1.4.306 and Node 24 |
+| Plugin test suite | `orca plugin test .` covers the board, Git history, document merging, launch hook, CLI and PawMCP | 93 passed on macOS with Orca 1.4.306 and Node 24 |
 | Browser interactions | [Headless Chromium preview](tools/preview/README.md) with a simulated Orca host. Checks include dragging, pins, conflicts, Git history and the [coat review sheet](#coat-review). | 76 passed |
 | CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts` runs CLI processes and a stdio MCP session on copies of the example board. These tests are included in the plugin suite above. | 22 passed on macOS with Node 24 |
 | Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
@@ -188,7 +188,7 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 
 ## Not in this preview
 
-- Pull stops at diverged history or uncommitted changes. Push requires a tracked remote branch. Commit details list changed files.
+- Pull stops at diverged history or uncommitted changes. Push runs only when Git’s configured push destination matches the tracked remote branch shown in the toolbar. Commit details list changed files.
 - No GitHub or CI sync for PRs, no cloud sync, no multi-user editing.
 - Note resizing and multi-select.
 

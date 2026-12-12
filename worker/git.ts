@@ -215,7 +215,7 @@ export async function remoteAction(path: string, action: RemoteAction, expected:
       await git(['-c', 'fetch.prune=false', 'fetch', '--all', '--no-prune', '--no-recurse-submodules'])
       return 'done'
     }
-    const { target, headHash } = await gitControls(path, signal)
+    const { target, headHash, upstream } = await gitControls(path, signal)
     if (!headHash || !target.remote || target.remote === '.' || !target.mergeRef.startsWith('refs/heads/')) return 'noUpstream'
     if (target.branch !== expected.branch || target.remote !== expected.remote || target.mergeRef !== expected.mergeRef) return 'moved'
     if (action === 'pull') {
@@ -223,7 +223,14 @@ export async function remoteAction(path: string, action: RemoteAction, expected:
       await git(['pull', '--ff-only', '--no-rebase', '--no-autostash', '--no-recurse-submodules', '--', target.remote, target.mergeRef])
       return (await git(['rev-parse', 'HEAD'])).trim() === headHash ? 'unchanged' : 'done'
     }
-    // An explicit, non-forced refspec only sends the confirmed tip to its tracked branch.
+    // Ask Git which remote and tracking ref it would push this branch to. An explicit
+    // refspec alone would bypass push.default=simple and fork/review destinations.
+    const destination = await git(['for-each-ref', '--format=%(push:remotename)%09%(push)%09%(push:remoteref)', target.branch])
+    const [pushRemote, pushTrackingRef, pushRef] = destination.trimEnd().split('\t')
+    if (!upstream || pushRemote !== target.remote || pushTrackingRef !== upstream || (pushRef && pushRef !== target.mergeRef)) {
+      return 'pushMismatch'
+    }
+    // Pin the approved destination and tip and restrict the write to this one branch.
     const result = await git(['push', '--porcelain', '--no-follow-tags', '--recurse-submodules=no', '--', target.remote, headHash + ':' + target.mergeRef])
     return result.split('\n').some(line => line.startsWith('=\t')) ? 'unchanged' : 'done'
   } catch (error) {

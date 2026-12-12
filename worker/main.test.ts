@@ -314,3 +314,44 @@ test('Fetch, fast-forward Pull and single-branch Push operate on the registered 
     rmSync(peers, { recursive: true, force: true })
   }
 })
+
+test('Push respects the configured destination before publishing to a tracked branch', async () => {
+  const dir = makeRepo()
+  const peers = mkdtempSync(tmpdir() + '/pawprint-push-targets-')
+  const origin = peers + '/origin.git'
+  const fork = peers + '/fork.git'
+  const git = (...args: string[]) => String(execFileSync('git', args, { cwd: dir })).trim()
+  try {
+    for (const [name, remote] of [['origin', origin], ['fork', fork]]) {
+      git('clone', '--bare', dir, remote)
+      git('remote', 'add', name, remote)
+      git('fetch', name)
+    }
+    git('config', 'push.default', 'simple')
+    git('branch', '--set-upstream-to=origin/main', 'main')
+    const original = git('rev-parse', 'main')
+    const running = await mountWorker(worker, { host: gitHost(dir) })
+    const projectId = 'p-shop'
+    async function expectRefusal() {
+      const { target } = await running.request('git.controls', { projectId }) as import('../editor/protocol').GitControls
+      assert.deepEqual(await running.request('git.action', { projectId, action: 'push', target }), { status: 'pushMismatch' })
+      assert.equal(git('--git-dir', origin, 'rev-parse', 'main'), original)
+      assert.equal(git('--git-dir', fork, 'rev-parse', 'main'), original)
+    }
+    git('checkout', '-b', 'topic', '--track', 'origin/main')
+    git('-c', 'user.name=Demo', '-c', 'user.email=example@localhost', '-c', 'commit.gpgsign=false',
+      '-c', 'core.hooksPath=/dev/null', 'commit', '--allow-empty', '-m', 'Unpublished change')
+    await expectRefusal()
+    git('checkout', 'main')
+    git('merge', '--ff-only', 'topic')
+    git('config', 'branch.main.pushRemote', 'fork')
+    await expectRefusal()
+    git('config', '--unset', 'branch.main.pushRemote')
+    git('config', 'remote.origin.push', 'HEAD:refs/for/main')
+    await expectRefusal()
+    assert.equal(git('--git-dir', origin, 'for-each-ref', 'refs/for'), '')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+    rmSync(peers, { recursive: true, force: true })
+  }
+})
