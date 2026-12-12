@@ -66,6 +66,7 @@ Choose **Sticky note** to write one idea or **Card box** to drag a frame around 
 | Pan | Drag empty canvas, or scroll |
 | Zoom | Pinch, ⌘/Ctrl + scroll, **−**/**+** (or the `-` and `=` keys); **Fit** or `0` to fit everything |
 | Add a note | Double-click empty canvas, or **Sticky note** in the toolbar |
+| Show or resize a side panel | Choose **Show Git tree** on the left or **Show pins** on the right. Drag its divider, or focus the divider and use the arrow keys. Reopening a panel restores its width during this session. |
 | Add a pinned note | **Note + pin** |
 | Edit a note | Double-click it, or select it and press Enter. **Esc** or clicking away saves; a note left empty is discarded |
 | Pin or unpin | The pin on the note, **Pin**/**Unpin** above a selected note, or **×** in the pinned list. Pinning never moves the note |

@@ -1,3 +1,4 @@
+import { mountBoardPanels } from './board-panels'
 // The Pawprint Board canvas: DOM, pointer gestures and the sidebar. Board data changes only through
 // the pure functions in model.ts; this file decides when a change is a preview (during a drag) and
 // when it is committed (undo step + document edit).
@@ -99,11 +100,18 @@ export function mountBoard(
   const sidebar = el('aside', 'sidebar')
   const gitPanel = createGitPanel({
     preferredProject: () => board.items.find((item) => item.worktree?.project)?.worktree?.project,
-    onClose: () => toggleGit(false)
+    onClose: () => { toggleGit(false); panels.focus('left') }
   })
   app.dataset.git = 'closed'
   app.append(gitPanel.element, canvas, sidebar)
   root.append(app)
+  const panels = mountBoardPanels(app, canvas, sidebar, {
+    element: gitPanel.element,
+    change(open) {
+      if (open) gitPanel.show()
+      render()
+    }
+  })
   const help = createBoardHelp(app)
 
   const itemEls = new Map<string, HTMLElement>()
@@ -325,9 +333,7 @@ export function mountBoard(
   }
 
   function toggleGit(open = app.dataset.git !== 'open') {
-    app.dataset.git = open ? 'open' : 'closed'
-    if (open) gitPanel.show()
-    render()
+    panels.setOpen('left', open)
   }
 
   async function loadWorktrees(force = false) {
@@ -1068,12 +1074,6 @@ export function mountBoard(
         className: app.dataset.git === 'open' ? 'on' : ''
       })
     )
-    bar.append(
-      button('Pins', () => {
-        app.dataset.sidebar = app.dataset.sidebar === 'closed' ? 'open' : 'closed'
-        render()
-      }, { title: 'Show or hide pinned notes', className: app.dataset.sidebar === 'closed' ? '' : 'on' })
-    )
     bar.addEventListener('click', event => {
       if (drawingBox && !(event.target as Element).closest('[data-tool="box"]')) drawingBox = false
     }, true)
@@ -1268,6 +1268,7 @@ export function mountBoard(
     }
 
     // worktree picker (add or rebind)
+    box.classList.add('worktree-picker')
     const rebindId = popover?.type === 'worktrees' ? popover.rebindId : undefined
     const rebinding = rebindId ? board.items.find((item) => item.id === rebindId) : undefined
     box.style.left = '50%'

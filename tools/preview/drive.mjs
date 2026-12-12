@@ -141,6 +141,15 @@ const pinnedNew = saved.items.find((i) => i.text === 'Pinned straight away')
 check('"Note + pin" creates a note pinned at the top', saved.pins[0] === pinnedNew?.id && (await count(page, '.pins li')) === 3)
 await page.mouse.wheel(900, 700) // pan far away
 const noteBefore = saved.items.find((i) => i.id === 'note-1')
+const pinsToggle = page.locator('.panel-control.right button')
+check('the canvas opens with pins collapsed', await pinsToggle.getAttribute('aria-expanded') === 'false')
+await pinsToggle.press('Enter')
+const pinsGrip = page.getByRole('separator', { name: 'Resize pins' })
+const initialPinsWidth = Number(await pinsGrip.getAttribute('aria-valuenow'))
+await pinsGrip.press('ArrowRight')
+await pinsToggle.press('Space')
+await pinsToggle.press('Enter')
+check('resizing and reopening pins restores its width', Number(await pinsGrip.getAttribute('aria-valuenow')) === initialPinsWidth - 16)
 await page.locator('.pins li .go', { hasText: 'Example data' }).click()
 await page.waitForTimeout(50)
 const focused = await center(page, '[data-item="note-1"]')
@@ -194,6 +203,31 @@ check('reopening the saved file restores cards, notes, lines, pins and backgroun
   (await count(page, '[data-item]')) === finalBoard.items.length && (await count(page, 'path.hit')) === finalBoard.edges.length &&
   (await count(page, '.pins li')) === finalBoard.pins.length && (await page.locator('.pb').getAttribute('data-bg')) === finalBoard.background)
 await page.close()
+
+// A worktree form must fit the remaining canvas even when the sidebars take most of the window.
+for (const width of [390, 1000]) {
+  page = await open('board=empty')
+  await page.setViewportSize({ width, height: 750 })
+  await page.getByRole('button', { name: 'Show Git tree', exact: true }).click()
+  if (width === 390) await page.getByRole('button', { name: 'Show pins', exact: true }).click()
+  else await page.getByRole('separator', { name: 'Resize Git tree' }).press('End')
+  await page.getByRole('button', { name: 'Add a worktree card', exact: true }).click()
+  const form = page.locator('.popover form')
+  await form.getByRole('textbox', { name: 'Worktree name' }).fill('Narrow canvas')
+  await form.getByRole('textbox', { name: 'Branch', exact: true }).fill('feature/narrow')
+  const fits = await form.evaluate(node => {
+    const popup = node.closest('.popover')
+    const canvas = node.closest('.canvas').getBoundingClientRect()
+    const bounds = popup.getBoundingClientRect()
+    return bounds.left >= canvas.left && bounds.right <= canvas.right && popup.scrollWidth === popup.clientWidth
+  })
+  check(`worktree form fits the canvas without horizontal scrolling at ${width}px`, fits)
+  await form.getByRole('button', { name: 'Add card' }).click()
+  const created = (await lastBoard(page)).items.find(item => item.worktree?.name === 'Narrow canvas')
+  check(`Add card saves the entered branch at ${width}px`,
+    created?.worktree.branch === 'feature/narrow' && created.worktree.source === 'manual' && !(await form.count()))
+  await page.close()
+}
 
 // 14. recipient of an exported copy
 custom = exported.data
@@ -337,6 +371,7 @@ await page.close()
 
 // Dragging a note over the pinned-notes sidebar still ends as one saved, undoable move.
 page = await open()
+await page.getByRole('button', { name: 'Show pins' }).click()
 const n1d = await center(page, '.item[data-item="note-1"]')
 const side = await page.locator('.sidebar').boundingBox()
 await page.mouse.move(n1d.x, n1d.y)
@@ -426,6 +461,22 @@ const gitCard = await page.locator('.git-card').innerText()
 check('clicking a paw highlights its path and shows its latest commit',
   gitCard.includes('fix/api-rate-limits') && gitCard.includes('Add rate-limit budget') && (await count(page, '.git-graph .arm.dim')) > 0 &&
   (await count(page, '.git-graph .paw.on .ring')) === 1, gitCard.replace(/\n/g, ' / '))
+const gitGrip = page.getByRole('separator', { name: 'Resize Git tree' })
+const beforeResize = await page.locator('.gitpanel').boundingBox()
+const divider = await gitGrip.boundingBox()
+const dragX = divider.x + divider.width / 2
+const dragY = divider.y + divider.height / 3
+await page.mouse.move(dragX, dragY)
+await page.mouse.down()
+await page.mouse.move(dragX - 48, dragY, { steps: 5 })
+await page.mouse.up()
+await page.getByRole('button', { name: 'Hide Git tree', exact: true }).click()
+check('collapsing the Git tree returns its space to the canvas', !(await page.locator('.gitpanel').isVisible()) &&
+  (await page.locator('.canvas').boundingBox()).width === await page.locator('.pb').evaluate(node => node.clientWidth))
+await page.getByRole('button', { name: 'Show Git tree', exact: true }).click()
+check('reopening the Git tree restores its dragged width and selected branch',
+  (await page.locator('.gitpanel').boundingBox()).width === beforeResize.width - 48 &&
+  (await page.locator('.git-card').innerText()).includes('fix/api-rate-limits') && (await count(page, '.git-graph .paw.on')) === 1)
 await page.locator('.git-graph .paw.on').click()
 check('clicking the paw again clears the highlight', (await count(page, '.git-card')) === 0 && (await count(page, '.git-graph .dim')) === 0)
 // Pick commits by their message and by their dot: the card shows the message body and changed files.
