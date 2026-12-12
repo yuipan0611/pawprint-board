@@ -100,9 +100,9 @@ Projects on this computer use their configured Git remotes and credentials. Git 
 
 ### Coat review
 
-The preview also builds a review sheet, as the [palette rules](docs/design/pawprint-board/git-graph-cat-paw-palette.md) ask: six paths side by side so every look-alike pair touches (calico/white, white/tuxedo, tuxedo/black, black/gray), on white, warm paper and dark, at full and half size, detailed and dense. It uses the panel's own drawing code.
+Six cat-paw coats, drawn with the panel's own code, are shown at full size on white, warm paper and dark backgrounds. The [full review sheet](docs/screenshots/headless-preview-coat-review.png) also compares half size and the simplified dense view; see the [palette rules](docs/design/pawprint-board/git-graph-cat-paw-palette.md) for the design details.
 
-![Coat review sheet: six cat-paw coats side by side on white, paper and dark backgrounds, at 100% and 50%, detailed and dense](docs/screenshots/headless-preview-coat-review.png)
+![Six cat-paw coats on white, warm paper and dark backgrounds at full size](docs/screenshots/coat-review-main-row.png)
 
 ### Pull request links
 
