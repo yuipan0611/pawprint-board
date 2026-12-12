@@ -9,6 +9,7 @@ export type Rect = { x: number; y: number; w: number; h: number }
 
 export const CONNECTOR = { offsetPx: 20, radiusPx: 9, hitPx: 13 } as const
 export const SNAP_RADIUS_PX = 18
+export const BOX_TITLE_HEIGHT = 28
 export const GRID_SPACING = 25
 export const ZOOM_MIN = 0.25
 export const ZOOM_MAX = 3
@@ -70,12 +71,17 @@ export function snapTarget(
 ): { id: string; side: Side } | undefined {
   const radius = SNAP_RADIUS_PX / zoom
   let best: { id: string; side: Side } | undefined
+  let bestIsCard = false
   let bestDistance = Infinity
   for (const item of items) {
     if (item.id === excludeId) continue
-    const distance = distanceToRect(point, item)
+    // Only the title takes a box link. The tinted interior stays available for notes.
+    const area = item.kind === 'box' ? { ...item, h: BOX_TITLE_HEIGHT } : item
+    const distance = distanceToRect(point, area)
+    if (best && distance === bestDistance && item.kind === 'box' && bestIsCard) continue
     if (distance <= radius && distance <= bestDistance) {
-      best = { id: item.id, side: nearestSide(item, point) }
+      best = { id: item.id, side: item.kind === 'box' ? 'top' : nearestSide(item, point) }
+      bestIsCard = item.kind !== 'box'
       bestDistance = distance
     }
   }

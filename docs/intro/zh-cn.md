@@ -11,6 +11,8 @@ Pawprint Board 是 **Orca Desktop 的社区插件**。如果一个功能要等�
 
 [Orca 插件市场收录状态](https://orca.dev/plugins/yuipan0611/pawprint-board) · [GitHub 源代码](https://github.com/yuipan0611/pawprint-board) · [完整英文指南](../../README.md#using-the-board)
 
+上方的「新增便签」用来写一张便签。「框选为卡片盒」可以拖出一个框，将多张卡片分组。拖动标题可以移动整组，将便签的中心拖过框线即可加入或移出。
+
 ## 操作演示
 
 结账页面的改版正在等待 API 限流问题修复。拖动修复任务的工作树卡片时，红色的 **blocks** 箭头会跟着移动。接着打开 **Git** 面板，点选「Add rate-limit budget」这次提交，就能看到它改动了哪两个文件。

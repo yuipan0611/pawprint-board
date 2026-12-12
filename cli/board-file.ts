@@ -63,7 +63,7 @@ export function readBoardStrict(path: string): LoadedBoard {
   if (typeof value.version === 'number' && value.version > M.BOARD_VERSION) {
     throw new OpError('refused', `The board was saved by a newer Pawprint Board (format v${value.version}).`)
   }
-  if (value.version !== M.BOARD_VERSION) throw new OpError('refused', `Unsupported board version ${String(value.version)}.`)
+  if (value.version !== 1 && value.version !== M.BOARD_VERSION) throw new OpError('refused', `Unsupported board version ${String(value.version)}.`)
   const board = M.parseBoard(text)
   if (!isDeepStrictEqual(raw, JSON.parse(M.serializeBoard(board)))) {
     throw new OpError('refused', 'The board has fields or links this version cannot keep; open and save it in Pawprint Board first.')

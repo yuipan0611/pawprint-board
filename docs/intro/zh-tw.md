@@ -11,6 +11,8 @@ Pawprint Board 是 **Orca Desktop 的社群外掛**。當一個功能得等另�
 
 [Orca 市集狀態](https://orca.dev/plugins/yuipan0611/pawprint-board) · [GitHub 原始碼](https://github.com/yuipan0611/pawprint-board) · [完整英文指南](../../README.md#using-the-board)
 
+上方的「新增便利貼」用來寫一張便條。「框選成卡片盒」可以拖出一個框，把多張卡片分組。拖動標題可以搬移整組，將便利貼的中心拖過框線即可加入或移出。
+
 ## 操作示範
 
 結帳頁改版得等 API 的流量限制修好才能上線。拖動修正用的工作樹卡片時，紅色 **blocks** 箭頭會跟著移動。接著打開 **Git** 面板，點選「Add rate-limit budget」這筆提交，就能看到它改了哪兩個檔案。

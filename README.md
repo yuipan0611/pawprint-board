@@ -59,11 +59,13 @@ Choose **Pawprint Board** in the **+** menu for an empty board.
 
 ## Using the board
 
+Choose **Sticky note** to write one idea or **Card box** to drag a frame around a group. Move a card’s center into or out of a box to change its group. Drag the title to move the group together. **Ungroup** keeps the cards in place. [Open the example board](fixtures/card-boxes.worktree-board.json)
+
 | To | Do this |
 | --- | --- |
 | Pan | Drag empty canvas, or scroll |
 | Zoom | Pinch, ⌘/Ctrl + scroll, **−**/**+** (or the `-` and `=` keys); **Fit** or `0` to fit everything |
-| Add a note | Double-click empty canvas, or **Note** in the toolbar |
+| Add a note | Double-click empty canvas, or **Sticky note** in the toolbar |
 | Add a pinned note | **Note + pin** |
 | Edit a note | Double-click it, or select it and press Enter. **Esc** or clicking away saves; a note left empty is discarded |
 | Pin or unpin | The pin on the note, **Pin**/**Unpin** above a selected note, or **×** in the pinned list. Pinning never moves the note |

@@ -1,7 +1,7 @@
 import type { ActionStatus, RemoteAction } from './protocol'
 
 export type Tool = 'branches' | 'locate' | RemoteAction | 'refresh'
-type Locale = 'en' | 'zh-Hant' | 'zh-Hans' | 'ja'
+export type Locale = 'en' | 'zh-Hant' | 'zh-Hans' | 'ja'
 export type RefKind = 'current' | 'upstream' | 'local' | 'remote' | 'tag'
 type Copy = {
   graph: string; refs: Record<RefKind, string>
@@ -70,11 +70,15 @@ const copies: Record<Locale, Copy> = {
   }
 }
 
-export function gitCopy(tag = 'en'): Copy {
+export function boardLocale(tag = 'en'): Locale {
   const [language, ...parts] = tag.toLowerCase().replace(/_/g, '-').split('-')
-  if (language === 'ja') return copies.ja
-  if (language !== 'zh') return copies.en
+  if (language === 'ja') return 'ja'
+  if (language !== 'zh') return 'en'
   const script = parts.find(part => part === 'hant' || part === 'hans')
   const traditional = script ? script === 'hant' : parts.some(part => ['tw', 'hk', 'mo'].includes(part))
-  return copies[traditional ? 'zh-Hant' : 'zh-Hans']
+  return traditional ? 'zh-Hant' : 'zh-Hans'
+}
+
+export function gitCopy(tag = 'en'): Copy {
+  return copies[boardLocale(tag)]
 }

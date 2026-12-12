@@ -23,13 +23,15 @@ export type WorktreeRef = {
 
 export type Item = {
   id: string
-  kind: 'note' | 'worktree'
+  kind: 'note' | 'worktree' | 'box'
   x: number
   y: number
   w: number
   h: number
   text?: string
   color?: string
+  /** A card's explicit membership. Boxes share the canvas coordinates of their members. */
+  boxId?: string
   worktree?: WorktreeRef
   /** An existing pull request URL, entered by hand. Worktree cards only. */
   prUrl?: string
@@ -38,7 +40,8 @@ export type Item = {
 export type Edge = { id: string; from: string; to: string; fromSide: Side; toSide: Side; kind: EdgeKind }
 
 export const BOARD_FORMAT = 'pawprint-board'
-export const BOARD_VERSION = 1
+// Format 2 belongs to the separate design-version canvas prototype.
+export const BOARD_VERSION = 3
 
 export type Board = {
   format: typeof BOARD_FORMAT
@@ -54,6 +57,26 @@ export type Board = {
 export const BACKGROUNDS: readonly Background[] = ['white', 'paper', 'dark']
 export const NOTE_SIZE = { w: 200, h: 140 }
 export const WORKTREE_SIZE = { w: 260, h: 112 }
+export const MIN_BOX_SIZE = { w: 120, h: 72 }
+// Screen approximations sampled from “Paper Colors”, p. 22 of the 2026 3M promotional catalog.
+// The source and sampling method are recorded in docs/design/pawprint-board/README.md.
+export const POST_IT_COLORS = [
+  { name: '金絲雀黃', hex: '#FFF9B9' },
+  { name: '標準粉', hex: '#F0DEDF' },
+  { name: '再生紙綠', hex: '#C3DFDA' },
+  { name: '再生紙藍', hex: '#A3C5E7' },
+  { name: '亮綠', hex: '#BCD474' },
+  { name: '亮粉', hex: '#DF7399' },
+  { name: '亮黃', hex: '#F8CD57' },
+  { name: '亮橙', hex: '#E79261' }
+] as const
+
+export function postItColor(value: unknown) {
+  if (typeof value !== 'string') return undefined
+  const hex = value.toUpperCase()
+  return POST_IT_COLORS.find((color) => color.hex === hex)
+}
+
 export const NOTE_COLORS = ['yellow', 'green', 'blue', 'pink', 'violet'] as const
 
 export function emptyBoard(): Board {
@@ -77,10 +100,14 @@ export function parseBoardWithWarning(text: string): ParseResult {
     warning = 'This file is not valid JSON. Editing it will replace it with a new board.'
   }
   const value = (raw && typeof raw === 'object' ? raw : {}) as Partial<Board> & { version?: unknown }
-  if (typeof value.version === 'number' && value.version > BOARD_VERSION) {
-    warning = `This board was saved by a newer Pawprint Board (format v${value.version}). Fields this version does not know are dropped on save.`
+  if (typeof value.version === 'number' && value.version > 1 && value.version !== BOARD_VERSION) {
+    warning = `This board uses a different or newer Pawprint Board format (v${value.version}). Fields this editor does not know are dropped on save.`
   }
   const items = Array.isArray(value.items) ? value.items.filter(isItem).map(cleanItem) : []
+  const boxIds = new Set(items.filter((item) => item.kind === 'box').map((item) => item.id))
+  for (const item of items) {
+    if (item.boxId && !boxIds.has(item.boxId)) delete item.boxId
+  }
   const ids = new Set(items.map((item) => item.id))
   const edges = Array.isArray(value.edges)
     ? value.edges.filter((edge) => isEdge(edge) && ids.has(edge.from) && ids.has(edge.to))
@@ -103,7 +130,8 @@ export function parseBoardWithWarning(text: string): ParseResult {
 }
 
 export function serializeBoard(board: Board): string {
-  return `${JSON.stringify(board, null, 2)}\n`
+  const version = board.items.some((item) => item.kind === 'box') ? BOARD_VERSION : 1
+  return `${JSON.stringify({ ...board, version }, null, 2)}\n`
 }
 
 function isWorktreeRef(value: unknown): value is WorktreeRef {
@@ -121,7 +149,7 @@ function isItem(value: unknown): value is Item {
   return (
     !!item &&
     typeof item.id === 'string' &&
-    (item.kind === 'note' || item.kind === 'worktree') &&
+    (item.kind === 'note' || item.kind === 'worktree' || item.kind === 'box') &&
     [item.x, item.y, item.w, item.h].every((n) => typeof n === 'number' && Number.isFinite(n)) &&
     (item.kind !== 'worktree' || isWorktreeRef(item.worktree))
   )
@@ -130,9 +158,15 @@ function isItem(value: unknown): value is Item {
 /** Keeps only known fields, so a stray field never round-trips into a shared file. */
 function cleanItem(item: Item): Item {
   const clean: Item = { id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h }
-  if (item.kind === 'note') {
+  if (item.kind !== 'box' && typeof item.boxId === 'string' && item.boxId) clean.boxId = item.boxId
+  if (item.kind === 'box') {
+    clean.text = typeof item.text === 'string' && item.text.trim() ? item.text.trim() : ''
+    clean.color = postItColor(item.color)?.hex ?? NOTE_COLORS.find((color) => color === item.color) ?? 'blue'
+    clean.w = Math.max(MIN_BOX_SIZE.w, item.w)
+    clean.h = Math.max(MIN_BOX_SIZE.h, item.h)
+  } else if (item.kind === 'note') {
     clean.text = typeof item.text === 'string' ? item.text : ''
-    clean.color = typeof item.color === 'string' ? item.color : 'yellow'
+    clean.color = postItColor(item.color)?.hex ?? (typeof item.color === 'string' ? item.color : 'yellow')
   } else if (item.worktree) {
     const ref = item.worktree
     clean.worktree = { name: ref.name, branch: ref.branch, source: ref.source }
@@ -158,8 +192,9 @@ function isEdge(value: unknown): value is Edge {
   )
 }
 
-export function newId(prefix: string, taken: Iterable<string>): string {
+export function newId(prefix: string, taken: Iterable<string>, editId?: string): string {
   const used = new Set(taken)
+  if (editId && !used.has(`${prefix}-${editId}`)) return `${prefix}-${editId}`
   for (let n = 1; ; n += 1) {
     const id = `${prefix}-${n}`
     if (!used.has(id)) return id
@@ -189,6 +224,50 @@ function fillRandom(bytes: Uint8Array): Uint8Array {
   return fresh
 }
 
+type Bounds = Pick<Item, 'x' | 'y' | 'w' | 'h'>
+
+export function containsCenter(box: Bounds, card: Bounds): boolean {
+  const x = card.x + card.w / 2
+  const y = card.y + card.h / 2
+  return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h
+}
+
+function assignBox(items: Item[], card: Item): Item {
+  if (card.kind === 'box') return card
+  for (let i = items.length - 1; i >= 0; i--) {
+    const box = items[i]
+    if (box.kind === 'box' && containsCenter(box, card)) {
+      return box.id === card.boxId ? card : { ...card, boxId: box.id }
+    }
+  }
+  if (!card.boxId) return card
+  const { boxId: _removed, ...loose } = card
+  return loose
+}
+
+export function addBox(board: Board, rect: Bounds, editId?: string, title = ''): { board: Board; id: string } {
+  const id = newId('box', board.items.map((item) => item.id), editId)
+  const box: Item = { ...rect, id, kind: 'box', text: title, color: 'blue',
+    w: Math.max(MIN_BOX_SIZE.w, rect.w), h: Math.max(MIN_BOX_SIZE.h, rect.h) }
+  const items = board.items.map((item) =>
+    item.kind !== 'box' && containsCenter(box, item) ? { ...item, boxId: id } : item)
+  return { id, board: { ...board, items: [...items, box] } }
+}
+
+export function resizeBox(board: Board, id: string, width: number, height: number): Board {
+  const original = board.items.find((item) => item.id === id && item.kind === 'box')
+  if (!original) return board
+  const box = { ...original, w: Math.max(MIN_BOX_SIZE.w, Math.round(width)), h: Math.max(MIN_BOX_SIZE.h, Math.round(height)) }
+  const items = board.items.map((item) => item.id === id ? box : item)
+  return { ...board, items: items.map((card) => {
+    if (card.kind === 'box') return card
+    const wasInside = containsCenter(original, card)
+    const inside = containsCenter(box, card)
+    if (wasInside === inside || (!inside && card.boxId !== id)) return card
+    return assignBox(items, card)
+  }) }
+}
+
 /** Adds a note centred on `center`. `pin: true` is the explicit "create and pin" choice. */
 export function addNote(
   board: Board,
@@ -209,7 +288,7 @@ export function addNote(
     id,
     board: {
       ...board,
-      items: [...board.items, note],
+      items: [...board.items, assignBox(board.items, note)],
       pins: options.pin ? [id, ...board.pins] : board.pins
     }
   }
@@ -229,7 +308,7 @@ export function addWorktree(
     ...WORKTREE_SIZE,
     worktree: { ...worktree }
   }
-  return { id, board: { ...board, items: [...board.items, card] } }
+  return { id, board: { ...board, items: [...board.items, assignBox(board.items, card)] } }
 }
 
 /** Points an existing card at another worktree; its position, PR link and lines stay. */
@@ -295,11 +374,17 @@ export function worktreeStatus(item: Item, known: ReadonlySet<string> | undefine
 }
 
 export function moveItem(board: Board, id: string, x: number, y: number): Board {
+  const target = board.items.find((item) => item.id === id)
+  if (!target) return board
+  const dx = Math.round(x) - target.x
+  const dy = Math.round(y) - target.y
   return {
     ...board,
-    items: board.items.map((item) =>
-      item.id === id ? { ...item, x: Math.round(x), y: Math.round(y) } : item
-    )
+    items: board.items.map((item) => {
+      if (item.id !== id && item.boxId !== id) return item
+      const moved = { ...item, x: item.x + dx, y: item.y + dy }
+      return target.kind === 'box' ? moved : assignBox(board.items, moved)
+    })
   }
 }
 
@@ -328,7 +413,11 @@ export function discardIfBlank(board: Board, id: string): Board {
 export function removeItem(board: Board, id: string): Board {
   return {
     ...board,
-    items: board.items.filter((item) => item.id !== id),
+    items: board.items.filter((item) => item.id !== id).map((item) => {
+      if (item.boxId !== id) return item
+      const { boxId: _removed, ...loose } = item
+      return loose
+    }),
     edges: board.edges.filter((edge) => edge.from !== id && edge.to !== id),
     pins: board.pins.filter((pin) => pin !== id)
   }
@@ -338,14 +427,15 @@ export function connect(
   board: Board,
   from: { id: string; side: Side },
   to: { id: string; side: Side },
-  kind: EdgeKind = 'blocks'
+  kind: EdgeKind = 'blocks',
+  editId?: string
 ): { board: Board; id?: string } {
   if (from.id === to.id) return { board }
   const ids = new Set(board.items.map((item) => item.id))
   if (!ids.has(from.id) || !ids.has(to.id)) return { board }
   const existing = board.edges.find((edge) => edge.from === from.id && edge.to === to.id)
   if (existing) return { board, id: existing.id }
-  const id = newId('edge', board.edges.map((edge) => edge.id))
+  const id = newId('edge', board.edges.map((edge) => edge.id), editId)
   const edge: Edge = { id, from: from.id, to: to.id, fromSide: from.side, toSide: to.side, kind }
   return { id, board: { ...board, edges: [...board.edges, edge] } }
 }
@@ -377,7 +467,7 @@ export type TextConflict = { id: string; base: string; outside: string; mine: st
 export type MergeResult = { board: Board; conflicts: TextConflict[] }
 
 const ITEM_FIELDS: readonly (readonly (keyof Item)[])[] = [
-  ['x', 'y', 'w', 'h'],
+  ['x', 'y', 'w', 'h', 'boxId'],
   ['text'],
   ['color'],
   ['worktree'],
@@ -433,12 +523,14 @@ export function mergeBoardsDetailed(base: Board, outside: Board, mine: Board): M
   for (const [id, item] of mineItems) {
     const other = outsideItems.get(id)
     if (!baseItems.has(id) && other && changed(other, item)) {
-      const fresh = item.kind === 'note' ? newNoteId(taken) : newId(item.kind === 'worktree' ? 'wt' : 'item', taken)
+      const fresh = item.kind === 'note' ? newNoteId(taken) : newId(item.kind === 'worktree' ? 'wt' : 'box', taken)
       taken.add(fresh)
       renamed.set(id, fresh)
     }
   }
-  const mineList = mine.items.map((item) => (renamed.has(item.id) ? { ...item, id: renamed.get(item.id) as string } : item))
+  const mineList = mine.items.map((item) => ({ ...item, id: renamed.get(item.id) ?? item.id,
+    ...(item.boxId && { boxId: renamed.get(item.boxId) ?? item.boxId })
+  }))
   const mineEdges = mine.edges.map((edge) => ({
     ...edge,
     from: renamed.get(edge.from) ?? edge.from,
@@ -448,7 +540,11 @@ export function mergeBoardsDetailed(base: Board, outside: Board, mine: Board): M
   const mineById = new Map(mineList.map((item) => [item.id, item]))
 
   const items: Item[] = []
-  const order = [...new Set([...outside.items.map((item) => item.id), ...mineList.map((item) => item.id)])]
+  const sharedOrder = (list: Item[]) => list.map(item => item.id)
+    .filter(id => baseItems.has(id) && outsideItems.has(id) && mineById.has(id))
+  const reordered = JSON.stringify(sharedOrder(mineList)) !== JSON.stringify(sharedOrder(base.items))
+  const layers = reordered ? [...mineList, ...outside.items] : [...outside.items, ...mineList]
+  const order = new Set(layers.map(item => item.id))
   for (const id of order) {
     const b = baseItems.get(id)
     const o = outsideItems.get(id)

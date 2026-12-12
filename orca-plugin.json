@@ -5,7 +5,7 @@
   "repository": "https://github.com/yuipan0611/pawprint-board",
   "homepage": "https://github.com/yuipan0611/pawprint-board/issues",
   "version": "0.1.0",
-  "description": "A local-first worktree canvas for Orca: worktree cards, sticky notes, blocking lines and pinned notes. Development preview.",
+  "description": "A local-first worktree canvas for Orca: worktree cards, card boxes, sticky notes, blocking lines and pinned notes. Development preview.",
   "engines": {
     "orca": ">=1.4.276"
   },
