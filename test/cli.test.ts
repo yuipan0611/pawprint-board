@@ -87,6 +87,20 @@ test('a stale text version is a conflict and leaves the file untouched', async (
   assert.equal(fresh.json.result.memo.text, 'agent-version')
 })
 
+test('editing a boxed memo from the CLI preserves membership, box colors and links', async () => {
+  const board = copyBoard()
+  copyFileSync(new URL('../fixtures/card-boxes.worktree-board.json', import.meta.url), board)
+  const before = read(board)
+  const changed = await pawprint(['append', '--board', board, '--id', 'note-3', '--text', 'updated', '--json'])
+  assert.equal(changed.code, 0, changed.stderr)
+  const after = read(board)
+  assert.equal(after.version, 3)
+  const edited = after.items.find((item: { id: string }) => item.id === 'note-3')
+  assert.match(edited.text, /updated/)
+  edited.text = before.items.find((item: { id: string }) => item.id === 'note-3').text
+  assert.deepEqual(after, before)
+})
+
 for (const [name, content] of [
   ['broken JSON', '{"format":"pawprint-board",'],
   ['a newer version', JSON.stringify({ format: 'pawprint-board', version: 2, background: 'paper', items: [], edges: [], pins: [] })],

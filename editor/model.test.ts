@@ -1,5 +1,6 @@
 import { assert, test } from 'orca/testing'
 import * as M from './model'
+import { POST_IT_COLORS } from './model'
 
 const example = `{"format":"pawprint-board","version":1,"background":"dark","items":[
   {"id":"wt-1","kind":"worktree","x":0,"y":0,"w":260,"h":112,"worktree":{"name":"a","branch":"feat/a","source":"orca","workspaceId":"ws-a"},"prUrl":"https://github.com/o/r/pull/7"},
@@ -31,8 +32,81 @@ test('broken input falls back instead of throwing, and drops dangling edges and 
 })
 
 test('a newer format version is read with a warning', () => {
-  const result = M.parseBoardWithWarning('{"version":2,"items":[]}')
+  const result = M.parseBoardWithWarning(JSON.stringify({ version: M.BOARD_VERSION + 1, items: [] }))
   assert.match(result.warning ?? '', /newer/)
+})
+
+test('all Post-it paper colors survive export and reopen on both notes and boxes', () => {
+  const box = M.addBox(M.parseBoard(example), { x: 350, y: -50, w: 350, h: 250 })
+  for (const { hex } of POST_IT_COLORS) {
+    let board = M.setNoteColor(box.board, box.id, hex)
+    board = M.setNoteColor(board, 'note-1', hex)
+    const reopened = M.parseBoard(M.serializeBoard(M.exportBoard(board)))
+    assert.equal(reopened.items.find((item) => item.id === box.id)?.color, hex)
+    assert.equal(reopened.items.find((item) => item.id === 'note-1')?.color, hex)
+    assert.deepEqual(reopened.pins, box.board.pins)
+  }
+  assert.equal(M.parseBoard(example).items[1].color, 'green')
+})
+
+test('drawing boxes captures card centres, and a card dropped in an overlap joins the top box', () => {
+  const base = M.parseBoard(example)
+  const first = M.addBox(base, { x: 0, y: 0, w: 600, h: 230 })
+  const second = M.addBox(first.board, { x: 110, y: 0, w: 140, h: 140 })
+  assert.equal(second.board.items[0].boxId, second.id)
+  assert.equal(second.board.items[1].boxId, first.id)
+  const loose = M.moveItem(second.board, 'note-1', 850, 0)
+  assert.equal(loose.items[1].boxId, undefined)
+  const inside = M.moveItem(loose, 'note-1', 65, 0)
+  assert.equal(inside.items[1].boxId, second.id)
+  const shrunk = M.resizeBox(inside, second.id, 0, 0)
+  assert.equal(shrunk.items.at(-1)?.w, M.MIN_BOX_SIZE.w)
+  const expanded = M.resizeBox(shrunk, second.id, 650, 250)
+  assert.equal(M.moveItem(expanded, 'note-1', 450, 0).items[1].boxId, second.id)
+})
+
+test('moving a box preserves relative positions; dissolving keeps its cards and their own edges', async () => {
+  // @ts-ignore -- Node builtin used by the test runner
+  const { readFile } = await import('node:fs/promises')
+  const original = M.parseBoard(await readFile(new URL('../fixtures/card-boxes.worktree-board.json', import.meta.url), 'utf8'))
+  const moved = M.moveItem(original, 'box-1', 80, 40)
+  for (const item of original.items) {
+    const next = moved.items.find((candidate) => candidate.id === item.id)!
+    const member = item.id === 'box-1' || item.boxId === 'box-1'
+    assert.deepEqual([next.x, next.y], [item.x + (member ? 80 : 0), item.y + (member ? 40 : 0)])
+  }
+  assert.deepEqual(M.parseBoard(M.serializeBoard(M.exportBoard(moved))), moved)
+  const dissolved = M.removeItem(moved, 'box-1')
+  assert.equal(dissolved.items.find((item) => item.id === 'wt-1')?.boxId, undefined)
+  assert.deepEqual(dissolved.edges.map((edge) => edge.id), ['edge-1'])
+  assert.ok(dissolved.items.some((item) => item.id === 'note-2'))
+})
+
+test('concurrent edits to card text and box membership survive a merge and a deleted box releases its cards', () => {
+  const original = M.parseBoard(example)
+  const boxed = M.addBox(original, { x: 375, y: 0, w: 300, h: 185 })
+  const outside = M.setText(original, 'note-1', 'External text')
+  const merged = M.mergeBoards(original, outside, boxed.board)
+  assert.equal(merged.items[1].text, 'External text')
+  assert.equal(merged.items[1].boxId, boxed.id)
+  const mine = M.addNote(merged, { x: 500, y: 45 }, { text: 'New member' })
+  const released = M.mergeBoards(merged, M.removeItem(merged, boxed.id), mine.board)
+  assert.ok(released.items.every((item) => !item.boxId))
+  assert.equal(JSON.parse(M.serializeBoard(released)).version, 1)
+})
+
+test('boxes and annotations drawn concurrently from one snapshot retain both pairs of endpoints', () => {
+  const base = M.emptyBoard()
+  function draw(editId: string, x: number) {
+    const box = M.addBox(base, { x, y: 0, w: 160, h: 100 }, editId)
+    const note = M.addNote(box.board, { x, y: 280 }, { text: editId })
+    return M.connect(note.board, { id: box.id, side: 'bottom' }, { id: note.id, side: 'top' }, 'refs', editId).board
+  }
+  const first = draw('first', 0)
+  const second = draw('second', 500)
+  const merged = M.mergeBoards(base, first, second)
+  assert.deepEqual(merged.items, [...first.items, ...second.items])
+  assert.deepEqual(merged.edges, [...first.edges, ...second.edges])
 })
 
 test('unknown fields and local paths are not carried into the file', () => {

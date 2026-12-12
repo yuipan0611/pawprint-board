@@ -633,6 +633,285 @@ for (const [locale, fetchName] of [['en', 'Fetch'], ['zh-TW', 'Fetch · 擷取']
   await page.close()
 }
 
+for (const [locale, boxName, noteName] of [
+  ['en', 'Card box', 'Sticky note'], ['zh-Hant', '框選成卡片盒', '新增便利貼'],
+  ['zh', '框选为卡片盒', '新增便签'], ['ja', '枠でまとめる', '付箋を追加']
+]) {
+  page = await open('board=empty&locale=' + locale)
+  const group = page.getByRole('button', { name: boxName, exact: true })
+  const note = page.getByRole('button', { name: noteName, exact: true })
+  await group.hover()
+  const tip = page.locator('.board-tip')
+  const description = await page.locator('#' + await group.getAttribute('aria-describedby')).textContent()
+  const mouseHelp = await tip.innerText()
+  await tip.hover()
+  const stayedOpen = await tip.isVisible()
+  await page.mouse.move(5, 90)
+  await group.focus()
+  const keyboardHelp = await tip.innerText()
+  await page.keyboard.press('Escape')
+  check(locale + ' creation controls explain writing vs grouping on hover and focus',
+    await note.isVisible() && stayedOpen && keyboardHelp === mouseHelp && mouseHelp.includes(description) &&
+    !await tip.isVisible() && await group.evaluate(el => el === document.activeElement))
+  await group.press('Enter')
+  check(locale + ' group button arms a one-shot frame tool', await group.getAttribute('aria-pressed') === 'true' &&
+    await page.locator('.box-hint').isVisible())
+  await page.keyboard.press('Escape')
+  check(locale + ' Escape leaves the board empty', await group.getAttribute('aria-pressed') === 'false' && !await count(page, '.card-box'))
+  await group.click()
+  await note.click()
+  check(locale + ' choosing a sticky exits frame mode', await group.getAttribute('aria-pressed') === 'false' && await count(page, 'textarea') === 1)
+  await page.close()
+}
+
+// Exercise the complete box gesture on a small, pre-existing format-1 board.
+const seed = JSON.parse(boards.example)
+seed.items.forEach((item, index) => Object.assign(item, { x: index * 165, y: 0, w: 140, h: 92 }))
+custom = JSON.stringify(seed)
+page = await open('board=custom')
+async function drag(p, from, to) {
+  await p.mouse.move(from.x, from.y)
+  await p.mouse.down()
+  await p.mouse.move(to.x, to.y, { steps: 8 })
+  await p.mouse.up()
+}
+const firstCard = (await center(page, '.card[data-item="wt-1"]')).b
+const lastCard = (await center(page, '.note[data-item="note-1"]')).b
+await page.getByRole('button', { name: 'Card box', exact: true }).click()
+await drag(page, { x: firstCard.x - 20, y: firstCard.y - 45 },
+  { x: lastCard.x + lastCard.width + 20, y: lastCard.y + lastCard.height + 20 })
+saved = await lastBoard(page)
+const box = saved.items.find((item) => item.kind === 'box')
+check('draw a box around three existing cards', await page.locator('[data-tool=box]').getAttribute('aria-pressed') === 'false' && box && saved.items.filter((item) => item.boxId === box.id).length === 3)
+await page.getByRole('button', { name: 'Rename', exact: true }).click()
+await page.getByRole('textbox', { name: 'Box name' }).fill('登入流程')
+await page.keyboard.press('Enter')
+await page.getByRole('button', { name: 'Violet', exact: true }).click()
+const grip = await center(page, '.box-resize')
+await drag(page, grip, { x: grip.x + 32, y: grip.y + 12 })
+const resized = (await lastBoard(page)).items.find((item) => item.id === box.id)
+check('rename, recolor and resize a box', resized.text === '登入流程' && resized.color === 'violet' && resized.w === box.w + 32)
+
+async function pullAnnotation(p, downward = 125) {
+  const handle = await center(p, '.handle[data-handle="bottom"]')
+  await drag(p, handle, { x: handle.x, y: handle.y + downward })
+  return p.getByRole('textbox', { name: 'Note text' })
+}
+let annotationDraft = await pullAnnotation(page)
+check('pulling the bottom handle focuses a new linked sticky', await annotationDraft.evaluate((area) => area === document.activeElement))
+await page.keyboard.press('Escape')
+check('leaving a blank annotation removes its note and edge', await count(page, '.note') === 1 && await count(page, 'path.hit') === 2)
+await page.locator('.box-title').click()
+const bottom = await center(page, '.handle[data-handle="bottom"]')
+await page.mouse.move(bottom.x, bottom.y)
+await page.mouse.down()
+await page.mouse.move(bottom.x, bottom.y + 100)
+await page.keyboard.press('Escape')
+await page.mouse.up()
+check('Esc during a bottom drag creates no annotation', await count(page, '.note') === 1 && await count(page, 'textarea') === 0)
+annotationDraft = await pullAnnotation(page)
+await annotationDraft.fill('等設計確認錯誤訊息')
+await page.keyboard.press('Escape')
+saved = await lastBoard(page)
+const annotation = saved.items.find((item) => item.text === '等設計確認錯誤訊息')
+const annotationEdge = saved.edges.find((edge) => edge.from === box.id && edge.to === annotation.id)
+check('a box annotation is an independent note and a bottom-to-top reference',
+  !annotation.boxId && annotationEdge.kind === 'refs' && annotationEdge.fromSide === 'bottom' && annotationEdge.toSide === 'top')
+await page.keyboard.press('Control+z')
+check('one undo removes the note and line together', await count(page, '.note') === 1 && await count(page, 'path.hit') === 2)
+await page.keyboard.press('Control+Shift+z')
+const title = await center(page, '.box-title')
+const lineBefore = await page.locator(`path.hit[data-edge="${annotationEdge.id}"]`).getAttribute('d')
+await drag(page, title, { x: title.x + 55, y: title.y - 65 })
+const translated = await lastBoard(page)
+check('moving the box carries all three members and updates its line to the stationary outside note',
+  translated.items.every((item) => {
+    const prior = saved.items.find((candidate) => candidate.id === item.id)
+    const moves = item.id === box.id || item.boxId === box.id
+    return item.x === prior.x + (moves ? 55 : 0) && item.y === prior.y - (moves ? 65 : 0)
+  }) && lineBefore !== await page.locator(`path.hit[data-edge="${annotationEdge.id}"]`).getAttribute('d'))
+await page.locator('.toolbar button', { hasText: 'Export' }).click()
+custom = await page.evaluate(() => window.__saved.at(-1).data)
+await page.close()
+page = await open('board=custom')
+check('export and reopen restore box title, membership, notes and links',
+  await page.locator('.box-title').innerText() === '登入流程' && JSON.stringify(JSON.parse(custom).items) === JSON.stringify(translated.items) &&
+  await count(page, 'path.hit') === translated.edges.length)
+await page.locator('.box-title').click()
+await page.getByRole('button', { name: 'Ungroup' }).click()
+const loose = await lastBoard(page)
+check('dissolving leaves cards in place and removes only box links',
+  loose.items.length === 4 && loose.items.every((item) => !item.boxId && translated.items.find((prior) => prior.id === item.id).x === item.x) &&
+  loose.edges.length === 2 && loose.edges.every((edge) => edge.from !== box.id && edge.to !== box.id))
+await page.close()
+
+custom = readFileSync(`${repo}/fixtures/card-boxes.worktree-board.json`, 'utf8')
+for (const background of ['paper', 'white', 'dark']) {
+  page = await open('board=custom')
+  await page.locator(`.toolbar .swatch[data-bg="${background}"]`).click()
+  await page.mouse.move(8, 80)
+  const file = background === 'paper' ? 'card-boxes.png' : `card-boxes-${background}.png`
+  await page.screenshot({ path: `${shots}/${file}` })
+  if (background === 'paper') {
+    const boxes = page.locator('.card-box')
+    const first = await boxes.nth(0).boundingBox()
+    const last = await boxes.nth(1).boundingBox()
+    const clip = { x: first.x - 24, y: first.y - 24,
+      width: last.x + last.width - first.x + 48, height: Math.max(first.height, last.height) + 48 }
+    await page.screenshot({ path: `${shots}/boxes-coral-green.png`, clip })
+    await boxes.nth(0).locator('.box-title').click()
+    await page.getByRole('button', { name: 'Violet', exact: true }).click()
+    await boxes.nth(1).locator('.box-title').click()
+    await page.getByRole('button', { name: 'Pink', exact: true }).click()
+    await page.mouse.click(8, 80)
+    await page.screenshot({ path: `${shots}/boxes-violet-coral.png`, clip })
+  }
+  let minText = Infinity
+  let minLine = Infinity
+  let matchingSwatches = true
+  let layeredBoxes = true
+  for (const selector of ['.card-box[data-item="box-1"] .box-title', '.note[data-item="note-2"]']) {
+    const item = page.locator(selector)
+    await item.click()
+    for (const swatch of await page.locator('.selbar .swatch').all()) {
+      await swatch.click()
+      const result = await item.evaluate((element) => {
+        const style = getComputedStyle(element)
+        const swatch = document.querySelector('.selbar .btn.on .swatch')
+        const ctx = document.createElement('canvas').getContext('2d')
+        // Composite the translucent box wash over the actual canvas before measuring the line.
+        function pixel(...layers) {
+          ctx.clearRect(0, 0, 1, 1)
+          for (const color of layers) {
+            ctx.fillStyle = color
+            ctx.fillRect(0, 0, 1, 1)
+          }
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+        }
+        function luminance(...layers) {
+          const rgb = pixel(...layers).map((channel) => {
+            const c = channel / 255
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+        }
+        const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        const canvas = getComputedStyle(document.querySelector('.canvas')).backgroundColor
+        const box = getComputedStyle(document.querySelector('.card-box[data-item="box-1"]'))
+        const line = getComputedStyle(document.querySelector('.line.refs')).stroke
+        const backdrop = pixel(canvas)
+        const distance = (color) => Math.max(...pixel(canvas, color).map((value, i) => Math.abs(value - backdrop[i])))
+        const wash = distance(box.backgroundColor)
+        const rim = distance(box.borderTopColor)
+        return {
+          layered: !element.matches('.box-title') || (wash > 0 && wash < rim && rim < distance(style.backgroundColor)),
+          match: style.backgroundColor === getComputedStyle(swatch).backgroundColor,
+          text: contrast(luminance(style.color), luminance(style.backgroundColor)),
+          line: contrast(luminance(line), luminance(canvas, box.backgroundColor))
+        }
+      })
+      minText = Math.min(minText, result.text)
+      minLine = Math.min(minLine, result.line)
+      matchingSwatches = matchingSwatches && result.match
+      layeredBoxes = layeredBoxes && result.layered
+    }
+  }
+  check(`${background}: five matching swatches, subtle box fills, distinct titles and readable links`,
+    matchingSwatches && layeredBoxes && minText >= 4.5 && minLine >= 3,
+    `min text ${minText.toFixed(2)}:1, min line over box ${minLine.toFixed(2)}:1`)
+  let paperMatches = true
+  for (const id of ['box-1', 'note-2']) {
+    const box = id.startsWith('box')
+    const object = page.locator(box ? `[data-item="${id}"] .box-title` : `.note[data-item="${id}"]`)
+    await object.click()
+    const group = page.getByRole('group', { name: 'Paper colors', exact: true })
+    const choices = group.getByRole('button')
+    const hexes = ['#FFF9B9', '#F0DEDF', '#C3DFDA', '#A3C5E7', '#BCD474', '#DF7399', '#F8CD57', '#E79261']
+    paperMatches &&= await choices.count() === hexes.length
+    for (const [index, hex] of hexes.entries()) {
+      const choice = choices.nth(index)
+      const label = await choice.getAttribute('aria-label')
+      await choice.hover()
+      paperMatches &&= label.endsWith(hex) && await group.locator('small').innerText() === label
+      if (index === 0) await choice.press('Enter')
+      else if (index === 1) await page.keyboard.press('Space')
+      else await choice.click()
+      if (index < 2) {
+        paperMatches &&= await choice.evaluate((node) => document.activeElement === node)
+        if (index === 0) await page.keyboard.press('Tab')
+      }
+      const actual = await object.evaluate((element) => {
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.fillStyle = getComputedStyle(element).backgroundColor
+        ctx.fillRect(0, 0, 1, 1)
+        return '#' + [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+          .map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase()
+      })
+      const stored = (await lastBoard(page)).items.find((item) => item.id === id).color
+      paperMatches &&= stored === hex && (box && background === 'dark' ? actual !== hex : actual === hex)
+      paperMatches &&= await choice.getAttribute('aria-pressed') === 'true' &&
+        await group.locator('[aria-pressed="true"]').count() === 1
+      if (background === 'paper' && box && hex === '#A3C5E7') {
+        await page.locator('.selbar').screenshot({ path: `${shots}/post-it-palette.png` })
+      }
+    }
+    await choices.last().click() // choosing the current color should not add an undo step
+    await page.keyboard.press('Control+z')
+    paperMatches &&= (await lastBoard(page)).items.find((item) => item.id === id).color === hexes.at(-2)
+    await page.keyboard.press('Control+Shift+z')
+    paperMatches &&= (await lastBoard(page)).items.find((item) => item.id === id).color === hexes.at(-1)
+  }
+  check(`${background}: eight inline common colors apply and save on boxes and notes by mouse and keyboard`, paperMatches)
+  if (background === 'paper') {
+    await page.setViewportSize({ width: 550, height: 760 })
+    // Allow the editor's ResizeObserver to position the wrapped toolbar.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    const group = page.getByRole('group', { name: 'Paper colors' })
+    const canvas = await page.locator('.canvas').boundingBox()
+    const rects = await group.getByRole('button').evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()))
+    check('all eight common colors fit inside a narrow canvas', rects.length === 8 && rects.every((r) =>
+      r.left >= canvas.x && r.right <= canvas.x + canvas.width && r.top >= 0 && r.bottom <= canvas.height))
+  }
+  await page.close()
+}
+page = await open('board=custom')
+const outsideNote = await center(page, '.note[data-item="note-2"]')
+const receiver = page.locator('.card-box[data-item="box-2"]')
+const receiverRect = await receiver.boundingBox()
+const inside = { x: receiverRect.x + receiverRect.width / 2, y: receiverRect.y + receiverRect.height / 2 }
+await page.mouse.move(outsideNote.x, outsideNote.y)
+await page.mouse.down()
+await page.mouse.move(inside.x, inside.y, { steps: 10 })
+const boxHighlighted = await receiver.evaluate(node => node.classList.contains('drop-target'))
+await page.mouse.up()
+check('dragging a loose sticky into the box previews and saves its membership',
+  boxHighlighted && (await lastBoard(page)).items.find(item => item.id === 'note-2').boxId === 'box-2')
+await drag(page, inside, outsideNote)
+check('dragging a sticky back out releases it',
+  !(await lastBoard(page)).items.find(item => item.id === 'note-2').boxId)
+await page.close()
+page = await open('board=custom')
+// A drop inside tinted space can create an annotation even when the source is inside a box.
+await page.locator('.card[data-item="wt-1"]').click()
+let handle = await center(page, '.handle[data-handle="bottom"]')
+// End in the empty strip to the right of the worktree, away from its two sibling notes.
+const boxBody = await page.locator('.card-box[data-item="box-1"]').boundingBox()
+await drag(page, handle, { x: boxBody.x + boxBody.width - 4, y: handle.y + 36 })
+await page.getByRole('textbox', { name: 'Note text' }).fill('卡片註解')
+await page.keyboard.press('Escape')
+const cardDraft = (await lastBoard(page)).items.find((item) => item.text === '卡片註解')
+check('a worktree creates a reference note inside its box', cardDraft.boxId === 'box-1' &&
+  (await lastBoard(page)).edges.some((edge) => edge.from === 'wt-1' && edge.to === cardDraft.id && edge.kind === 'refs'))
+await page.locator('.note[data-item="note-1"]').click()
+annotationDraft = await pullAnnotation(page, 110)
+await annotationDraft.fill('便貼註解')
+await page.keyboard.press('Escape')
+saved = await lastBoard(page)
+const noteDraft = saved.items.find((item) => item.text === '便貼註解')
+check('a sticky creates a linked annotation outside its box', !noteDraft.boxId &&
+  saved.edges.some((edge) => edge.from === 'note-1' && edge.to === noteDraft.id && edge.kind === 'refs'))
+await page.close()
+
 // screenshots for the README: example board, note selected, three backgrounds
 for (const bg of ['paper', 'dark', 'white']) {
   custom = boards.example.replace('"background": "paper"', `"background": "${bg}"`)

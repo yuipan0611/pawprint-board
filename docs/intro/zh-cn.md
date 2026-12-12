@@ -11,6 +11,8 @@ Pawprint Board 是 **Orca Desktop 的社区插件**。如果一个功能要等�
 
 [Orca 插件市场收录状态](https://orca.dev/plugins/yuipan0611/pawprint-board) · [GitHub 源代码](https://github.com/yuipan0611/pawprint-board) · [完整英文指南](../../README.md#using-the-board)
 
+上方的「新增便签」用来写一张便签。「框选为卡片盒」可以拖出一个框，将多张卡片分组。拖动标题可以移动整组，将便签的中心拖过框线即可加入或移出。
+
 ## 操作演示
 
 结账页面的改版正在等待 API 限流问题修复。拖动修复任务的工作树卡片时，红色的 **blocks** 箭头会跟着移动。接着打开 **Git** 面板，点选「Add rate-limit budget」这次提交，就能看到它改动了哪两个文件。
@@ -21,10 +23,10 @@ Pawprint Board 是 **Orca Desktop 的社区插件**。如果一个功能要等�
 
 ## 在 Orca 中试用
 
-需要 Orca Desktop 1.4.276 或更高版本。在终端运行以下命令安装开发预览版，然后点击 Orca 标签栏的 **+**，选择 **Pawprint Board (example)** 打开示例画布。
+需要 Orca Desktop 1.4.276 或更高版本。在终端运行以下命令安装市集版，然后点击 Orca 标签栏的 **+**，选择 **Pawprint Board (example)** 打开示例画布。
 
 ```sh
-orca plugin install yuipan0611/pawprint-board@main
+orca plugin install yuipan0611.pawprint-board
 ```
 
 Git 面板可选择分支、定位当前提交、获取、拉取、推送和刷新。拉取仅允许快进，只有 Git 的推送目标与面板上显示的跟踪分支一致时才会推送。将鼠标移到按钮上，或按 Tab 聚焦，即可阅读操作说明。

@@ -32,6 +32,13 @@ test('moving an item moves the ends of its lines', () => {
   assert.match(G.edgePath({ x: 200, y: 50 }, 'right', { x: 500, y: 350 }, 'left'), /^M 200 50 C .* 500 350$/)
 })
 
+test('a box takes links on its title while its interior accepts annotation drops', () => {
+  const box: M.Item = { kind: 'box', id: 'box', x: 0, y: 0, w: 420, h: 300 }
+  assert.equal(G.snapTarget([box], { x: 210, y: 120 }, 1, 'source'), undefined)
+  assert.deepEqual(G.snapTarget([box], { x: 210, y: 12 }, 1, 'source'), { id: 'box', side: 'top' })
+  assert.equal(G.snapTarget([a, box], { x: 80, y: 10 }, 1, 'source')?.id, a.id)
+})
+
 test('screen and world points convert both ways', () => {
   const camera = { x: 30, y: -20, zoom: 2 }
   const world = G.screenToWorld(camera, { x: 130, y: 80 })

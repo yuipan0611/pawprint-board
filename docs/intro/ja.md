@@ -11,6 +11,8 @@ Pawprint Board は **Orca Desktop 向けのコミュニティ製プラグイン*
 
 [Orca マーケットプレイスの掲載状況](https://orca.dev/plugins/yuipan0611/pawprint-board) · [GitHub のソースコード](https://github.com/yuipan0611/pawprint-board) · [使い方の詳細（英語）](../../README.md#using-the-board)
 
+上部の「付箋を追加」で1枚のメモを書けます。「枠でまとめる」を選び、複数のカードをドラッグで囲みます。タイトルをドラッグするとグループ全体が移動します。付箋の中心が枠線を越えるとグループに入ったり外れたりします。
+
 ## デモ
 
 決済画面のリニューアルは、API のレート制限の修正待ちです。修正用のカードを動かすと、赤い **blocks** の矢印も追従します。続いて **Git** パネルで「Add rate-limit budget」のコミットを選ぶと、変更された 2 つのファイルを確認できます。
@@ -21,10 +23,10 @@ Pawprint Board は **Orca Desktop 向けのコミュニティ製プラグイン*
 
 ## Orca で試す
 
-Orca Desktop 1.4.276 以降が必要です。ターミナルで開発プレビュー版をインストールし、Orca のタブバーの **+** から **Pawprint Board (example)** を選ぶと、サンプルのボードが開きます。
+Orca Desktop 1.4.276 以降が必要です。ターミナルでマーケットプレイス版をインストールし、Orca のタブバーの **+** から **Pawprint Board (example)** を選ぶと、サンプルのボードが開きます。
 
 ```sh
-orca plugin install yuipan0611/pawprint-board@main
+orca plugin install yuipan0611.pawprint-board
 ```
 
 Git パネルでは、ブランチの選択、現在のコミットへの移動、フェッチ、プル、プッシュ、再読み込みができます。プルは早送りのみで、プッシュは Git の設定上の送信先が画面に表示された追跡先と一致するときだけ実行されます。ボタンにポインターを合わせるか、Tab キーでフォーカスすると説明が表示されます。

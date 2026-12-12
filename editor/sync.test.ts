@@ -73,3 +73,27 @@ test('the same note text changed here and outside keeps the file text and report
   doc.dispose()
   host.dispose()
 })
+
+test('a box move merges an outside member text edit and reopens with the attached reference', async () => {
+  const boxed = M.addBox(M.parseBoard(saved), { x: -150, y: -100, w: 360, h: 240 })
+  const note = M.addNote(boxed.board, { x: 0, y: 400 }, { text: 'Outside the box' })
+  const base = M.connect(note.board, { id: boxed.id, side: 'bottom' }, { id: note.id, side: 'top' }, 'refs').board
+  const host = mockEditorHost({ text: M.serializeBoard(base) })
+  const doc = await start()
+  doc.change(M.moveItem(doc.value, boxed.id, -50, -50))
+  host.replace(M.serializeBoard(M.setText(base, noteId, 'External text')))
+  await host.flush()
+  const text = host.text as string
+  doc.dispose()
+  host.dispose()
+
+  const reopen = mockEditorHost({ text })
+  const again = await start()
+  assert.deepEqual(again.value.items.map((item) => [item.id, item.x, item.y]), [
+    [noteId, 0, -20], [boxed.id, -50, -50], [note.id, -100, 330]
+  ])
+  assert.deepEqual([again.value.items[0].boxId, again.value.items[0].text], [boxed.id, 'External text'])
+  assert.deepEqual(again.value.edges, base.edges)
+  again.dispose()
+  reopen.dispose()
+})

@@ -9,7 +9,7 @@
 
 Pawprint Board is a community plugin for **Orca Desktop**. When a change depends on work in another Git worktree, put both worktrees on the canvas, draw an arrow from the blocker to the work it holds up, and pin a note explaining why. The board stays in a local `.worktree-board.json` file you can share with your team.
 
-[Install the preview](#install-the-development-preview) · [Orca marketplace status](https://orca.dev/plugins/yuipan0611/pawprint-board) · [Source code](https://github.com/yuipan0611/pawprint-board)
+[Install from the marketplace](#install-from-the-marketplace) · [Orca marketplace status](https://orca.dev/plugins/yuipan0611/pawprint-board) · [Source code](https://github.com/yuipan0611/pawprint-board)
 
 Contact [@yuipan0611](https://github.com/yuipan0611) through GitHub Issues. [Report a bug](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [Ask a question or suggest a change](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
 
@@ -21,12 +21,12 @@ The checkout redesign is waiting for an API rate-limit fix. Watch the red **bloc
 
 Recorded in Chromium with the plugin editor, a simulated Orca host, and example data. [Still image in Orca Desktop](docs/screenshots/orca-example-board.png) · [Try the example in Orca](#try-it)
 
-## Install the development preview
+## Install from the marketplace
 
 Requires Orca Desktop 1.4.276 or later.
 
 ```sh
-orca plugin install yuipan0611/pawprint-board@main
+orca plugin install yuipan0611.pawprint-board
 ```
 
 Orca shows the access the plugin asks for before anything runs:
@@ -45,7 +45,7 @@ Orca's workspace-write permission also covers renaming workspaces, hiding projec
 
 1. Open the **+** menu in Orca's tab bar (or the command palette) and choose **Pawprint Board (example)**. The board opens with two example worktree cards, a pinned note and two lines.
 2. Click the yellow note. Four arrows appear around it. Drag the bottom arrow onto a card. The target highlights and the line snaps to it. Release to create a **blocks** line.
-3. Drag a card. Its lines follow.
+3. Choose **Card box** and drag a frame around the cards you want to group. Drag the title to move the group together. Its lines follow.
 4. Double-click empty canvas, type a note and press **Esc**. The note is saved in the file.
 5. Click a row under **Pinned notes** to jump back to that note.
 6. Switch the background between white, warm paper and dark in the toolbar.
@@ -59,11 +59,13 @@ Choose **Pawprint Board** in the **+** menu for an empty board.
 
 ## Using the board
 
+Choose **Sticky note** to write one idea or **Card box** to drag a frame around a group. Move a card’s center into or out of a box to change its group. Drag the title to move the group together. **Ungroup** keeps the cards in place. [Open the example board](fixtures/card-boxes.worktree-board.json)
+
 | To | Do this |
 | --- | --- |
 | Pan | Drag empty canvas, or scroll |
 | Zoom | Pinch, ⌘/Ctrl + scroll, **−**/**+** (or the `-` and `=` keys); **Fit** or `0` to fit everything |
-| Add a note | Double-click empty canvas, or **Note** in the toolbar |
+| Add a note | Double-click empty canvas, or **Sticky note** in the toolbar |
 | Add a pinned note | **Note + pin** |
 | Edit a note | Double-click it, or select it and press Enter. **Esc** or clicking away saves; a note left empty is discarded |
 | Pin or unpin | The pin on the note, **Pin**/**Unpin** above a selected note, or **×** in the pinned list. Pinning never moves the note |

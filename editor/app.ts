@@ -10,6 +10,8 @@ import * as M from './model'
 import type { Board, Edge, EdgeKind, Item, Side, TextConflict, WorktreeRef } from './model'
 import { createGitPanel } from './gitpanel'
 import { STYLES } from './styles'
+import { boxCopy } from './box-copy'
+import { createBoardHelp } from './board-help'
 
 export type BoardDoc = {
   readonly value: Board
@@ -22,10 +24,13 @@ type Selection = { kind: 'item' | 'edge'; id: string } | null
 type Gesture =
   | { type: 'pan'; start: Point; camera: Camera; moved: boolean }
   | { type: 'move'; id: string; start: Point; origin: Point; before: Board; moved: boolean }
-  | { type: 'connect'; fromId: string; side: Side; pointer: Point; target?: { id: string; side: Side } }
+  | { type: 'box'; start: Point; pointer: Point }
+  | { type: 'resize'; item: Item; start: Point; before: Board }
+  | { type: 'connect'; fromId: string; side: Side; start: Point; pointer: Point; target?: { id: string; side: Side } }
 type Popover =
   | { type: 'worktrees'; rebindId?: string }
   | { type: 'pr'; id: string }
+  | { type: 'rename'; id: string }
   | null
 
 const ICON = {
@@ -51,10 +56,12 @@ export function mountBoard(
   document.head.append(style)
 
   // ---- state ----------------------------------------------------------------------------------
+  const copy = boxCopy((globalThis as { orca?: typeof orca }).orca?.locale)
   let board = doc.value
   let camera: Camera = { x: 0, y: 0, zoom: 1 }
   let selection: Selection = null
   let gesture: Gesture | null = null
+  let drawingBox = false
   let editing: { id: string; originalText: string | null } | null = null
   let popover: Popover = null
   let notice: string | undefined = initialWarning
@@ -81,7 +88,9 @@ export function mountBoard(
   svg.classList.add('edges')
   const labels = el('div', 'labels')
   const itemsLayer = el('div', 'items')
-  world.append(svg, itemsLayer, labels)
+  const boxesLayer = el('div', 'boxes')
+  const outline = el('div', 'box-outline')
+  world.append(boxesLayer, svg, itemsLayer, labels, outline)
   const overlay = el('div', 'overlay')
   const empty = el('div', 'empty')
   empty.innerHTML =
@@ -95,6 +104,7 @@ export function mountBoard(
   app.dataset.git = 'closed'
   app.append(gitPanel.element, canvas, sidebar)
   root.append(app)
+  const help = createBoardHelp(app)
 
   const itemEls = new Map<string, HTMLElement>()
 
@@ -119,6 +129,7 @@ export function mountBoard(
   }
 
   function undo() {
+    if (editing) finishEditing()
     const step = undoStack.pop()
     if (!step) return
     redoStack.push(step)
@@ -178,6 +189,7 @@ export function mountBoard(
     }
     const move = gesture?.type === 'move' ? gesture : undefined
     const previewed = move && board.items.find((item) => item.id === move.id)
+    if (gesture?.type === 'resize') gesture = null
     board = value
     if (move) {
       const saved = value.items.find((item) => item.id === move.id)
@@ -216,7 +228,7 @@ export function mountBoard(
     let spot = { ...center }
     for (let i = 0; i < 20; i += 1) {
       const rect = { x: spot.x - size.w / 2, y: spot.y - size.h / 2, ...size }
-      const hit = board.items.some((item) => Math.abs(item.x - rect.x) < 24 && Math.abs(item.y - rect.y) < 24)
+      const hit = board.items.some((item) => item.kind !== 'box' && Math.abs(item.x - rect.x) < 24 && Math.abs(item.y - rect.y) < 24)
       if (!hit) return spot
       spot = { x: spot.x + 28, y: spot.y + 28 }
     }
@@ -233,11 +245,13 @@ export function mountBoard(
   }
 
   // ---- actions --------------------------------------------------------------------------------
-  function addNoteAt(center: Point, pin = false) {
+  function addNoteAt(center: Point, pin = false, fromId?: string) {
+    drawingBox = false
     if (readOnly) return
     if (editing) finishEditing()
-    const { board: next, id } = M.addNote(board, freeSpot(center, M.NOTE_SIZE), { pin })
-    board = next
+    const editId = fromId ? newEditId() : undefined
+    const { board: next, id } = M.addNote(board, fromId ? center : freeSpot(center, M.NOTE_SIZE), { pin })
+    board = fromId ? M.connect(next, { id: fromId, side: 'bottom' }, { id, side: 'top' }, 'refs', editId).board : next
     selection = { kind: 'item', id }
     editing = { id, originalText: null }
     render()
@@ -265,7 +279,13 @@ export function mountBoard(
   function startEditing(id: string) {
     if (readOnly) return
     const item = board.items.find((candidate) => candidate.id === id)
-    if (!item || item.kind !== 'note') return
+    if (!item) return
+    if (item.kind === 'box') {
+      popover = { type: 'rename', id }
+      render()
+      return
+    }
+    if (item.kind !== 'note') return
     selection = { kind: 'item', id }
     editing = { id, originalText: item.text ?? '' }
     render()
@@ -420,10 +440,25 @@ export function mountBoard(
     const point = localPoint(event)
     const worldPoint = G.screenToWorld(camera, point)
 
+    if (drawingBox && event.button === 0) {
+      gesture = { type: 'box', start: worldPoint, pointer: worldPoint }
+      canvas.setPointerCapture(event.pointerId)
+      canvas.focus()
+      render()
+      return
+    }
+    const item = selectedItem()
+    if (target.closest('.box-resize') && item?.kind === 'box' && !readOnly) {
+      gesture = { type: 'resize', item, start: worldPoint, before: board }
+      canvas.setPointerCapture(event.pointerId)
+      event.preventDefault()
+      render()
+      return
+    }
     const handle = target.closest<HTMLElement>('[data-handle]')
     if (handle && !readOnly) {
       const fromId = handle.dataset.item as string
-      gesture = { type: 'connect', fromId, side: handle.dataset.handle as Side, pointer: worldPoint }
+      gesture = { type: 'connect', fromId, side: handle.dataset.handle as Side, start: worldPoint, pointer: worldPoint }
       canvas.setPointerCapture(event.pointerId)
       event.preventDefault()
       render()
@@ -465,33 +500,61 @@ export function mountBoard(
     render()
   })
 
-  canvas.addEventListener('pointermove', (event) => {
+  function updateGesture(event: PointerEvent) {
     if (!gesture) return
     const point = localPoint(event)
-    if (gesture.type === 'pan') {
+    const worldPoint = G.screenToWorld(camera, point)
+    if (gesture.type === 'box') {
+      gesture.pointer = worldPoint
+      render()
+    } else if (gesture.type === 'resize') {
+      const { item, before, start } = gesture
+      preview(M.resizeBox(before, item.id, item.w + worldPoint.x - start.x, item.h + worldPoint.y - start.y))
+    } else if (gesture.type === 'pan') {
       gesture.moved = true
       camera = { ...gesture.camera, x: gesture.camera.x + point.x - gesture.start.x, y: gesture.camera.y + point.y - gesture.start.y }
       render()
     } else if (gesture.type === 'move') {
-      const worldPoint = G.screenToWorld(camera, point)
       const dx = worldPoint.x - gesture.start.x
       const dy = worldPoint.y - gesture.start.y
       if (!gesture.moved && Math.hypot(dx, dy) * camera.zoom < 3) return
       if (!gesture.moved) gesture.before = board
       gesture.moved = true
-      preview(M.moveItem(M.bringToFront(board, gesture.id), gesture.id, gesture.origin.x + dx, gesture.origin.y + dy))
+      const front = M.bringToFront(gesture.before, gesture.id)
+      preview(M.moveItem(front, gesture.id, gesture.origin.x + dx, gesture.origin.y + dy))
     } else {
       gesture.pointer = G.screenToWorld(camera, point)
       gesture.target = G.snapTarget(board.items, gesture.pointer, camera.zoom, gesture.fromId)
       render()
     }
-  })
+  }
+  canvas.addEventListener('pointermove', updateGesture)
+
+  function boxRect(a: Point, b: Point) {
+    const w = Math.max(M.MIN_BOX_SIZE.w, Math.round(Math.abs(b.x - a.x)))
+    const h = Math.max(M.MIN_BOX_SIZE.h, Math.round(Math.abs(b.y - a.y)))
+    return { x: Math.round(b.x < a.x ? a.x - w : a.x), y: Math.round(b.y < a.y ? a.y - h : a.y), w, h }
+  }
 
   function endGesture(cancelled: boolean) {
     const current = gesture
     gesture = null
     if (!current) return
-    if (current.type === 'move') {
+    if (current.type === 'box') {
+      drawingBox = false
+      const rect = boxRect(current.start, current.pointer)
+      const dx = Math.abs(current.pointer.x - current.start.x) * camera.zoom
+      const dy = Math.abs(current.pointer.y - current.start.y) * camera.zoom
+      if (!cancelled && dx >= 5 && dy >= 5) {
+        const created = M.addBox(board, rect, newEditId(), copy.defaultName)
+        selection = { kind: 'item', id: created.id }
+        commit(created.board)
+      } else render()
+    } else if (current.type === 'resize') {
+      if (cancelled) preview(current.before)
+      else if (M.serializeBoard(board) !== M.serializeBoard(current.before)) commit(board, current.before)
+      else render()
+    } else if (current.type === 'move') {
       if (cancelled) preview(current.before)
       else if (current.moved) commit(board, current.before)
       else render()
@@ -500,6 +563,10 @@ export function mountBoard(
         const { board: next, id } = M.connect(board, { id: current.fromId, side: current.side }, current.target)
         if (id) selection = { kind: 'edge', id }
         commit(next)
+      } else if (!cancelled && current.side === 'bottom' &&
+        (current.pointer.y - current.start.y) * camera.zoom >= 4 &&
+        !G.snapTarget(board.items, current.pointer, camera.zoom, '')) {
+        addNoteAt(current.pointer, false, current.fromId)
       } else {
         render()
       }
@@ -508,7 +575,13 @@ export function mountBoard(
     }
   }
 
-  canvas.addEventListener('pointerup', () => endGesture(false))
+  canvas.addEventListener('pointerup', (event) => {
+    const point = localPoint(event)
+    const { w, h } = viewport()
+    const outside = point.x < 0 || point.y < 0 || point.x > w || point.y > h
+    if (gesture && gesture.type !== 'pan') updateGesture(event)
+    endGesture(outside && gesture?.type === 'connect')
+  })
   canvas.addEventListener('pointercancel', () => endGesture(true))
 
   canvas.addEventListener('dblclick', (event) => {
@@ -550,6 +623,9 @@ export function mountBoard(
         finishEditing()
       } else if (gesture) {
         endGesture(true)
+      } else if (drawingBox) {
+        drawingBox = false
+        render()
       } else if (popover) {
         popover = null
         render()
@@ -575,9 +651,9 @@ export function mountBoard(
         event.preventDefault()
         deleteSelection()
       }
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && !target.closest('button')) {
       const item = selectedItem()
-      if (item?.kind === 'note') {
+      if (item && item.kind !== 'worktree') {
         event.preventDefault()
         startEditing(item.id)
       }
@@ -597,6 +673,12 @@ export function mountBoard(
     canvas.style.backgroundPosition = `${camera.x}px ${camera.y}px`
     canvas.classList.toggle('panning', gesture?.type === 'pan' && gesture.moved)
     canvas.classList.toggle('connecting', gesture?.type === 'connect')
+    canvas.classList.toggle('drawing-box', drawingBox)
+    outline.hidden = gesture?.type !== 'box'
+    if (gesture?.type === 'box') {
+      const rect = boxRect(gesture.start, gesture.pointer)
+      Object.assign(outline.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` })
+    }
     empty.style.display = board.items.length ? 'none' : ''
     renderItems()
     renderEdges()
@@ -607,8 +689,13 @@ export function mountBoard(
   function renderItems() {
     const seen = new Set<string>()
     const known = knownIds()
-    const dropTarget = gesture?.type === 'connect' ? gesture.target?.id : undefined
-    board.items.forEach((item, index) => {
+    const movingId = gesture?.type === 'move' && gesture.moved ? gesture.id : undefined
+    const dropTarget = gesture?.type === 'connect' ? gesture.target?.id :
+      movingId ? board.items.find(item => item.id === movingId)?.boxId : undefined
+    const frame = gesture?.type === 'box' ? boxRect(gesture.start, gesture.pointer) : undefined
+    let boxIndex = 0
+    let cardIndex = 0
+    board.items.forEach((item) => {
       seen.add(item.id)
       let node = itemEls.get(item.id)
       if (!node) {
@@ -616,19 +703,32 @@ export function mountBoard(
         node.dataset.item = item.id
         itemEls.set(item.id, node)
       }
-      if (itemsLayer.children[index] !== node) itemsLayer.insertBefore(node, itemsLayer.children[index] ?? null)
+      const layer = item.kind === 'box' ? boxesLayer : itemsLayer
+      const index = item.kind === 'box' ? boxIndex++ : cardIndex++
+      if (layer.children[index] !== node) layer.insertBefore(node, layer.children[index] ?? null)
       node.style.left = `${item.x}px`
       node.style.top = `${item.y}px`
       node.style.width = `${item.w}px`
       node.style.height = `${item.h}px`
       node.classList.toggle('note', item.kind === 'note')
       node.classList.toggle('card', item.kind === 'worktree')
+      node.classList.toggle('card-box', item.kind === 'box')
       node.classList.toggle('selected', selection?.kind === 'item' && selection.id === item.id)
       node.classList.toggle('drop-target', dropTarget === item.id)
+      node.classList.toggle('group-candidate', !!frame && item.kind !== 'box' && M.containsCenter(frame, item))
       node.classList.toggle('pinned', board.pins.includes(item.id))
       if (flashId === item.id) node.classList.add('flash')
       else node.classList.remove('flash')
-      if (item.kind === 'note') renderNote(node, item)
+      if (item.kind === 'box') {
+        node.dataset.color = item.color
+        let title = node.querySelector<HTMLElement>('.box-title')
+        if (!title) {
+          title = el('div', 'box-title')
+          title.style.height = `${G.BOX_TITLE_HEIGHT}px`
+          node.replaceChildren(title)
+        }
+        title.textContent = item.text || copy.defaultName
+      } else if (item.kind === 'note') renderNote(node, item)
       else renderCard(node, item, M.worktreeStatus(item, known))
     })
     for (const [id, node] of itemEls) {
@@ -805,8 +905,17 @@ export function mountBoard(
   }
 
   function renderOverlay() {
+    help.hide()
     for (const child of Array.from(overlay.children)) if (child !== popoverEl) child.remove()
-    overlay.append(renderToolbar(), renderZoombar())
+    const toolbar = renderToolbar()
+    overlay.append(toolbar, renderZoombar())
+    if (drawingBox) {
+      const hint = el('div', 'box-hint')
+      hint.textContent = copy.drawHint
+      hint.setAttribute('role', 'status')
+      hint.style.top = (toolbar.offsetTop + toolbar.offsetHeight + 4) + 'px'
+      overlay.append(hint)
+    }
     if (notice) {
       const box = el('div', 'notice')
       const text = el('span')
@@ -836,16 +945,38 @@ export function mountBoard(
           const handle = el('button', 'handle')
           handle.dataset.handle = side
           handle.dataset.item = item.id
-          handle.setAttribute('aria-label', `Link from the ${side} side`)
-          handle.title = 'Drag to another card or note to link it'
           handle.innerHTML = ICON.arrow
           ;(handle.firstElementChild as HTMLElement).style.transform = `rotate(${SIDE_ROTATION[side]}deg)`
           handle.style.left = `${center.x}px`
           handle.style.top = `${center.y}px`
-          overlay.append(handle)
+          const [label, detail] = side === 'bottom' ? copy.annotate : copy.link
+          overlay.append(help.attach(handle, 'handle-' + side, [label + ' · ' + copy.sides[G.SIDES.indexOf(side)], detail]))
+        }
+        if (item.kind === 'box') {
+          const corner = G.worldToScreen(camera, { x: item.x + item.w, y: item.y + item.h })
+          const grip = el('button', 'box-resize')
+          grip.onkeydown = event => {
+            const delta = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[event.key]
+            if (!delta) return
+            event.preventDefault()
+            commit(M.resizeBox(board, item.id, item.w + delta[0], item.h + delta[1]))
+            overlay.querySelector<HTMLButtonElement>('.box-resize')?.focus()
+          }
+          grip.style.left = `${corner.x}px`
+          grip.style.top = `${corner.y}px`
+          overlay.append(help.attach(grip, 'resize', copy.resize))
         }
       }
-      overlay.append(renderItemBar(item))
+      const bar = renderItemBar(item)
+      overlay.append(bar)
+      const half = bar.offsetWidth / 2
+      const top = G.worldToScreen(camera, { x: item.x + item.w / 2, y: item.y })
+      bar.style.left = `${Math.max(half + 4, Math.min(top.x, canvas.clientWidth - half - 4))}px`
+      // Keep the two-row palette clear of the main toolbar and the item's link handles.
+      const above = top.y - 40
+      const below = top.y + item.h * camera.zoom + 40 + bar.offsetHeight
+      const bottom = bar.classList.contains('with-colors') && above - bar.offsetHeight < 50 ? below : above
+      bar.style.top = `${Math.max(bar.offsetHeight + 4, Math.min(bottom, canvas.clientHeight - 4))}px`
     }
     const edge = selectedEdge()
     if (edge && !gesture) {
@@ -890,8 +1021,24 @@ export function mountBoard(
   function renderToolbar() {
     const bar = el('div', 'float toolbar')
     if (!readOnly) {
+      const groupButton = help.attach(button(copy.box[0], () => {
+        finishEditing()
+        drawingBox = !drawingBox
+        selection = null
+        popover = null
+        render()
+        canvas.focus()
+      }, {
+        html: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1.5" y="2" width="13" height="12" rx="2"/><path d="M2 5h12"/></svg><span>' + copy.box[0] + '</span>',
+        className: drawingBox ? 'on' : ''
+      }), 'draw-box', copy.box)
+      groupButton.dataset.tool = 'box'
+      groupButton.setAttribute('aria-pressed', String(drawingBox))
       bar.append(
-        button('Note', () => addNoteAt(viewCenterWorld()), { html: `${ICON.note}<span>Note</span>`, title: 'Add a note' }),
+        help.attach(button(copy.note[0], () => addNoteAt(viewCenterWorld()), {
+          html: ICON.note + '<span>' + copy.note[0] + '</span>'
+        }), 'add-note', copy.note),
+        groupButton,
         button('Note + pin', () => addNoteAt(viewCenterWorld(), true), {
           html: `${ICON.pin}<span>Note + pin</span>`,
           title: 'Create a note and pin it to the sidebar'
@@ -927,6 +1074,9 @@ export function mountBoard(
         render()
       }, { title: 'Show or hide pinned notes', className: app.dataset.sidebar === 'closed' ? '' : 'on' })
     )
+    bar.addEventListener('click', event => {
+      if (drawingBox && !(event.target as Element).closest('[data-tool="box"]')) drawingBox = false
+    }, true)
     return bar
   }
 
@@ -950,30 +1100,64 @@ export function mountBoard(
     return bar
   }
 
-  function placeAbove(bar: HTMLElement, worldTop: Point) {
-    const screen = G.worldToScreen(camera, worldTop)
-    bar.style.left = `${screen.x}px`
-    bar.style.top = `${Math.max(40, screen.y - 40)}px`
+  function renderCommonColors(item: Item) {
+    const group = el('div', 'common-colors')
+    group.setAttribute('role', 'group')
+    group.setAttribute('aria-label', copy.colors)
+    const info = el('div', 'color-info')
+    info.textContent = copy.colors
+    const readout = el('small')
+    const current = M.postItColor(item.color)
+    const selectedLabel = current ? `${copy.papers[M.POST_IT_COLORS.indexOf(current)]} ${current.hex}` : ''
+    readout.textContent = selectedLabel
+    info.append(readout)
+    const swatches = el('div', 'paper-swatches')
+    group.append(info, swatches)
+    for (const [index, { hex }] of M.POST_IT_COLORS.entries()) {
+      const label = `${copy.papers[index]} ${hex}`
+      const active = item.color === hex
+      const choice = button(label, () => {
+        if (active) return
+        const hadFocus = document.activeElement === choice
+        commit(M.setNoteColor(board, item.id, hex))
+        if (hadFocus) overlay.querySelector<HTMLButtonElement>(`.common-colors [data-color="${hex}"]`)?.focus({ preventScroll: true })
+      }, { className: 'paper-choice', html: '<span class="paper-chip"></span>' })
+      choice.dataset.color = hex
+      choice.setAttribute('aria-pressed', String(active))
+      choice.onpointerenter = choice.onfocus = () => { readout.textContent = label }
+      choice.onpointerleave = choice.onblur = () => {
+        readout.textContent = group.querySelector('button:focus,button:hover')?.getAttribute('aria-label') ?? selectedLabel
+      }
+      swatches.append(help.attach(choice, 'paper-' + index, [label, copy.colorHelp]))
+    }
+    return group
   }
 
   function renderItemBar(item: Item) {
     const bar = el('div', 'float selbar')
-    placeAbove(bar, { x: item.x + item.w / 2, y: item.y })
-    if (item.kind === 'note') {
+    bar.dataset.kind = item.kind
+    let actions = bar
+    if (item.kind === 'note' || item.kind === 'box') {
       if (!readOnly) {
+        bar.classList.add('with-colors')
+        actions = el('div', 'item-actions')
+        bar.append(renderCommonColors(item), actions)
         for (const color of M.NOTE_COLORS) {
-          bar.append(
-            button(color, () => commit(M.setNoteColor(board, item.id, color)), {
-              html: `<span class="swatch" data-color="${color}"></span>`,
-              title: `${color[0].toUpperCase()}${color.slice(1)} note`,
-              className: `icon${item.color === color ? ' on' : ''}`
-            })
-          )
+          const label = copy.tones[color]
+          actions.append(help.attach(button(label, () => commit(M.setNoteColor(board, item.id, color)), {
+            html: `<span class="swatch" data-color="${color}"></span>`,
+            className: `icon${item.color === color ? ' on' : ''}`
+          }), 'tone-' + color, [label, copy.colorHelp]))
         }
-        bar.append(el('span', 'sep'))
-        bar.append(button('Edit', () => startEditing(item.id), { title: 'Edit text (Enter)' }))
+        actions.append(el('span', 'sep'))
+        if (item.kind === 'box') {
+          actions.append(help.attach(button(copy.rename[0], () => startEditing(item.id)), 'rename', copy.rename),
+            help.attach(button(copy.dissolve[0], deleteSelection), 'dissolve', copy.dissolve))
+          return bar
+        }
+        actions.append(button('Edit', () => startEditing(item.id), { title: 'Edit text (Enter)' }))
         const pinned = board.pins.includes(item.id)
-        bar.append(button(pinned ? 'Unpin' : 'Pin', () => commit(M.togglePin(board, item.id)), { className: pinned ? 'on' : '' }))
+        actions.append(button(pinned ? 'Unpin' : 'Pin', () => commit(M.togglePin(board, item.id)), { className: pinned ? 'on' : '' }))
       }
     } else {
       const ref = item.worktree as WorktreeRef
@@ -997,7 +1181,7 @@ export function mountBoard(
         )
       }
     }
-    if (!readOnly) bar.append(el('span', 'sep'), button('Delete', deleteSelection, { className: 'danger', title: 'Delete (⌫)' }))
+    if (!readOnly) actions.append(el('span', 'sep'), button('Delete', deleteSelection, { className: 'danger', title: 'Delete (⌫)' }))
     return bar
   }
 
@@ -1024,6 +1208,28 @@ export function mountBoard(
     const box = el('div', 'popover')
     box.addEventListener('pointerdown', (event) => event.stopPropagation())
     box.addEventListener('dblclick', (event) => event.stopPropagation())
+    if (popover?.type === 'rename') {
+      const id = popover.id
+      const item = board.items.find((candidate) => candidate.id === id)
+      box.style.left = 'max(8px, calc(50% - 160px))'
+      box.style.top = '56px'
+      const form = el('form')
+      const input = el('input')
+      input.value = item?.text ?? ''
+      input.setAttribute('aria-label', copy.name)
+      const save = el('button', 'btn primary')
+      save.textContent = copy.save[0]
+      help.attach(save, 'save-name', copy.save)
+      form.append(input, save)
+      form.addEventListener('submit', (event) => {
+        event.preventDefault()
+        popover = null
+        commit(M.setText(board, id, input.value.trim() || copy.defaultName))
+      })
+      box.append(form)
+      requestAnimationFrame(() => { input.focus(); input.select() })
+      return box
+    }
     if (popover?.type === 'pr') {
       const item = board.items.find((candidate) => candidate.id === (popover as { id: string }).id)
       const anchor = item ? G.worldToScreen(camera, { x: item.x, y: item.y + item.h }) : { x: 80, y: 80 }
@@ -1189,6 +1395,11 @@ export function mountBoard(
       return camera
     }
   }
+}
+
+// Independent editors may draw a box or a linked note against the same file revision.
+function newEditId(): string {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (word) => word.toString(16).padStart(8, '0')).join('')
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''): HTMLElementTagNameMap[K] {
