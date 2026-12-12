@@ -144,7 +144,7 @@ The installed plugin lists PawMCP among Orca's MCP servers. In the Orca 1.4.299 
 | --- | --- | --- |
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
 | Plugin test suite | `orca plugin test .` covers the board, Git history, document merging, launch hook, CLI and PawMCP | 91 passed on macOS with Orca 1.4.306 and Node 24 |
-| Browser interactions | [Headless Chromium preview](tools/preview/README.md) with a simulated Orca host. Checks include dragging, pins, conflicts, Git history and the [coat review sheet](#coat-review). | 72 passed |
+| Browser interactions | [Headless Chromium preview](tools/preview/README.md) with a simulated Orca host. Checks include dragging, pins, conflicts, Git history and the [coat review sheet](#coat-review). | 73 passed |
 | CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts` runs CLI processes and a stdio MCP session on copies of the example board. These tests are included in the plugin suite above. | 22 passed on macOS with Node 24 |
 | Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
 | Installed plugin with its MCP server | `orca plugin update` from `main`, `orca mcp list`, PawMCP started from the install folder (allow list, append, refusal), the installed editor reopening the board, Codex agents launched by Orca ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)) | **Partial** (macOS, Orca 1.4.299). The installed server worked when started manually, and the editor showed the result after reopening. With manifest configuration alone, the terminal received an unresolved path and chat received no server configuration. When Codex was configured directly, the terminal and chat both updated the board, and the open canvas showed the edit ([follow-up](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md#同日複驗-codex-直接設定)) |
@@ -219,3 +219,5 @@ Orca loads the TypeScript editor and worker directly; there is no build step or 
 - [Orca community publishing guide](https://orca.dev/plugins/add)
 
 [MIT License](LICENSE)
+
+The Git toolbar uses Microsoft’s Visual Studio Code Codicons under CC BY 4.0. Pawprint embeds the original SVG paths and sets their color and size to fit the toolbar. [Codicons source](https://github.com/microsoft/vscode-codicons/tree/eb2a45d37abba1cbfc55408f76d8936a8c40a76e/src/icons) · [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)

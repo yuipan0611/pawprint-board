@@ -1,13 +1,6 @@
 import { gitCopy, type Tool } from './git-copy'
+import { gitIcon, gitSelect } from './git-controls'
 import type { GitControls } from './protocol'
-
-const icons = {
-  locate: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
-  fetch: '<path d="M12 2v8" stroke-dasharray="2 3"/><path d="m8 9 4 4 4-4M4 17v3h16v-3"/>',
-  pull: '<path d="M12 2v12m-5-5 5 5 5-5M4 17v3h16v-3"/>',
-  push: '<path d="M12 15V3m-5 5 5-5 5 5M4 17v3h16v-3"/>',
-  refresh: '<path d="M20 9a8 8 0 1 0 0 6M20 3v6h-6"/>'
-}
 
 export function createGitToolbar(copy: ReturnType<typeof gitCopy>, run: (tool: Tool, scope?: string) => void) {
   const bar = document.createElement('div')
@@ -49,7 +42,7 @@ export function createGitToolbar(copy: ReturnType<typeof gitCopy>, run: (tool: T
       const button = document.createElement('button')
       button.type = 'button'
       button.className = 'btn'
-      button.innerHTML = '<svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + icons[key] + '</svg>'
+      button.append(gitIcon(key))
       button.addEventListener('click', () => run(key))
       control = button
     }
@@ -58,7 +51,7 @@ export function createGitToolbar(copy: ReturnType<typeof gitCopy>, run: (tool: T
     control.setAttribute('aria-describedby', description.id)
     controls.set(key, control)
     names.set(key, heading)
-    wrap.append(control, tip)
+    wrap.append(key === 'branches' ? gitSelect(picker, 'branches') : control, tip)
     wrap.addEventListener('pointerenter', () => { hover = wrap; show(wrap) })
     wrap.addEventListener('pointerleave', () => { hover = undefined; show(focus) })
     control.addEventListener('focus', () => { focus = wrap; show(wrap) })

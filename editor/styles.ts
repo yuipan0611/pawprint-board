@@ -176,24 +176,38 @@ button { font: inherit; color: inherit; }
 
 /* Git history: cat-paw paths. Coats keep their colours on every background; outlines, links, text
    and the selection ring follow it. */
-.gitpanel { display: none; flex-direction: column; min-width: 0; position: relative; overflow: hidden;
+.gitpanel { --git-gutter: 14px; --git-control: 28px; display: none; flex-direction: column; min-width: 0; position: relative; overflow: hidden;
   border-right: 1px solid var(--border); background: var(--surface); --paw-line: #5c504a; --link: #a69d92; }
 .pb[data-git="open"] .gitpanel { display: flex; }
 .pb[data-bg="dark"] .gitpanel { --paw-line: #d8cec2; --link: #7f776d; }
-.gitpanel header { display: flex; align-items: center; gap: 6px; padding: 12px 10px 8px 14px; }
-.git-tools { display: flex; align-items: center; gap: 5px; padding: 2px 12px 5px; position: relative; z-index: 3; }
-.git-tools > div { position: relative; }
-.git-tools button.btn { display: grid; place-items: center; padding: 4px; height: 28px; width: 32px; }
-.git-tools select { max-width: 112px; }
-.git-tools :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gitpanel header { display: flex; align-items: center; gap: 8px; padding: 12px var(--git-gutter) 8px; }
+.gitpanel h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.git-tools { display: flex; align-items: center; gap: 3px; padding: 0 var(--git-gutter) 7px; position: relative; z-index: 3; }
+.git-tools > div { position: relative; flex: none; }
+.git-tools > div:first-child { min-width: 0; flex: 0 1 auto; margin-inline-end: 7px; }
+.git-tools > div:nth-child(2) { margin-inline-start: auto; }
+.git-tools button.btn { display: grid; place-items: center; width: var(--git-control); height: var(--git-control); padding: 0; border-radius: 5px; }
+.git-icon { display: block; width: 16px; height: 16px; fill: currentColor; pointer-events: none; }
+.git-field { position: relative; display: inline-grid; min-width: 0; vertical-align: middle; }
+.git-field-project { flex: 0 1 204px; }
+.git-field-branches { max-width: 100%; }
+.git-field select { appearance: none; box-sizing: border-box; height: var(--git-control); min-width: 0; width: 100%;
+  padding: 0 32px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface);
+  font: inherit; font-size: 12px; line-height: normal; text-align: center; text-align-last: center;
+  text-overflow: ellipsis; color: var(--text); cursor: pointer; }
+.git-field-branches select { field-sizing: content; width: auto; min-width: 92px; max-width: 100%; }
+.git-field option { text-align: start; }
+.git-field select:enabled:hover { background: var(--surface-2); }
+.git-field > .git-icon { position: absolute; top: 50%; transform: translateY(-50%); }
+.git-field > .git-icon:first-of-type { inset-inline-start: 10px; }
+.git-field > .git-icon:last-of-type { inset-inline-end: 10px; width: 12px; height: 12px; }
+.git-field:has(select:disabled) > .git-icon { opacity: .45; }
+.gitpanel :is(.git-field select,.git-tools button):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .git-tooltip { display: none; position: absolute; top: 100%; left: 0; width: 230px; padding: 9px 11px;
   color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 7px; box-shadow: var(--shadow); }
 .git-tools [data-tip] > .git-tooltip { display: grid; gap: 3px; }
-.git-target, .git-result { margin: 0 12px 5px; font-size: 12px; overflow-wrap: anywhere; }
+.git-target, .git-result { margin: 0 var(--git-gutter) 6px; font-size: 12px; overflow-wrap: anywhere; }
 .git-target:empty, .git-result:empty { display: none; }
-.gitpanel h2 { margin: 0; flex: 1; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.gitpanel select { height: 26px; max-width: 150px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 6px;
-  background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
 .git-scroll { flex: 1; overflow: auto; position: relative; }
 .git-canvas { position: relative; }
 .git-graph { position: absolute; left: 0; top: 0; overflow: hidden; }

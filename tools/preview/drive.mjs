@@ -357,6 +357,30 @@ await page.waitForSelector('.git-row')
 check('the Git button opens the history panel with a project picker and paws',
   (await page.locator('.git-project option').allInnerTexts()).join() === 'demo-shop' && (await count(page, '.paw')) > 0)
 check('the first page shows 10 commits and offers older ones', (await count(page, '.git-row')) === 10 && (await count(page, '.git-more')) === 1)
+// Check the native selects with a long label at the actual panel width. The entire
+// decorated control, including either icon, must still open the select.
+const alignedPickers = await page.locator('.git-field').evaluateAll(fields => fields.length === 2 && fields.every(field => {
+  const select = field.querySelector('select')
+  const original = select.value
+  const longName = new Option('feature/long-project-and-branch-name-遠端分支', 'layout-check', true, true)
+  select.add(longName)
+  try {
+    const rect = select.getBoundingClientRect()
+    const [leading, arrow] = [...field.querySelectorAll('svg')].map(icon => icon.getBoundingClientRect())
+    const center = box => box.y + box.height / 2
+    const style = getComputedStyle(select)
+    return Math.abs(center(rect) - center(arrow)) < 1 && Math.abs(center(rect) - center(leading)) < 1
+      && rect.right - arrow.right >= 9 && leading.left - rect.left >= 9
+      && style.textAlignLast === 'center' && style.paddingInlineStart === style.paddingInlineEnd
+      && parseFloat(style.paddingInlineEnd) > rect.right - arrow.left
+      && [leading, arrow].every(box => document.elementFromPoint(box.x + box.width / 2, center(box)) === select)
+      && (!select.dataset.gitTool || rect.right < document.querySelector('[data-git-tool="locate"]').getBoundingClientRect().left)
+  } finally {
+    longName.remove()
+    select.value = original
+  }
+}))
+check('both Git pickers center their labels and icons and keep long names clear of the chevron', alignedPickers)
 // Everything drawn inside the first 10 rows: dots, arms' coats and every marking segment.
 const snapshot = () => page.evaluate(() => {
   const limit = 64 + 9 * 40

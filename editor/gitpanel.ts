@@ -6,6 +6,7 @@
 import './protocol'
 import type { GitCommit, GitCommitDetail, GitFileChange, GitProject, GitControls } from './protocol'
 import { gitCopy, type Tool } from './git-copy'
+import { gitSelect } from './git-controls'
 import { createGitToolbar } from './git-toolbar'
 import * as GG from './gitgraph'
 
@@ -361,7 +362,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
         feedback = ''
         void loadHistory('reset')
       })
-      header.append(picker)
+      header.append(gitSelect(picker, 'project'))
     }
     header.append(iconButton('×', 'Hide Git history', options.onClose))
     return header
