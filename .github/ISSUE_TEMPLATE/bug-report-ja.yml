@@ -1,0 +1,17 @@
+name: 不具合の報告（日本語）
+description: Orca Desktop で Pawprint Board を使っていて起きた問題を報告します。
+labels: [bug]
+assignees: [yuipan0611]
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: どのような問題が起きましたか？
+      description: 操作手順、期待した結果、実際の結果を教えてください。
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: バージョン（任意）
+      description: 分かる範囲で Orca Desktop、Pawprint Board、OS のバージョンをお知らせください。

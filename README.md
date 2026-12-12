@@ -3,6 +3,7 @@
 <p align="center">
   <kbd>English ✓</kbd> ·
   <a href="docs/intro/zh-tw.md"><kbd>繁體中文</kbd></a> ·
+  <a href="docs/intro/zh-cn.md"><kbd>简体中文</kbd></a> ·
   <a href="docs/intro/ja.md"><kbd>日本語</kbd></a>
 </p>
 
@@ -10,7 +11,7 @@ Pawprint Board is a community plugin for **Orca Desktop**. When a change depends
 
 [Install the preview](#install-the-development-preview) · [Orca marketplace status](https://orca.dev/plugins/yuipan0611/pawprint-board) · [Source code](https://github.com/yuipan0611/pawprint-board)
 
-Maintained by [@yuipan0611](https://github.com/yuipan0611). Questions and feedback are welcome in English or Traditional Chinese. [Report a bug](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [Ask a question or suggest a change](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
+Contact [@yuipan0611](https://github.com/yuipan0611) through GitHub Issues. [Report a bug](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [Ask a question or suggest a change](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
 
 ## Demo
 
@@ -140,11 +141,11 @@ The installed plugin lists PawMCP among Orca's MCP servers. In the Orca 1.4.299 
 | What | How | Result |
 | --- | --- | --- |
 | Manifest, editor imports | `orca plugin validate .`, `orca plugin check .` | Pass |
-| Board model, geometry, worker, document sync | `orca plugin test .`: 59 tests (parse/serialize, persistence through Orca's mock editor host, field-level merge with an outside write, text conflicts, undo that keeps outside edits, pin and focus maths, link snapping, lines following a moved card, export without workspace ids, worker listing and opening, Git history read from a real temporary repository in pages and without paths, detection of branch changes between pages, cat-paw layout and coat rules, 10 commits extended to 100 with rows, coats and markings unchanged, one commit's body and changed files including renames and merges, flat drawing of crowded graphs) | Pass (macOS, Orca 1.4.299; 80 with the CLI tests below) |
-| Interaction in a browser | [tools/preview](tools/preview/README.md): the real editor code in headless Chromium with a stand-in Orca host, 61 checks, plus a [coat review sheet](#coat-review) | Pass |
-| CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts`: real OS processes and a real stdio MCP session on copies of the example board (concurrent appends, stale-version conflicts, refused formats, a writer killed mid-write, stale locks, writes through a symlink, allow list and symlinks). `orca plugin test .` also runs these 21 | Pass (Linux, Node 22; macOS, Orca 1.4.299, Node 24) |
+| Plugin test suite | `orca plugin test .` covers the board, Git history, document merging, launch hook, CLI and PawMCP | 90 passed on macOS with Orca 1.4.306 and Node 24 |
+| Browser interactions | [Headless Chromium preview](tools/preview/README.md) with a simulated Orca host. Checks include dragging, pins, conflicts, Git history and the [coat review sheet](#coat-review). | 64 passed |
+| CLI and PawMCP | `node --test test/cli.test.ts test/pawmcp.test.ts` runs CLI processes and a stdio MCP session on copies of the example board. These tests are included in the plugin suite above. | 22 passed on macOS with Node 24 |
 | Inside the Orca desktop app | `orca plugin dev load` from a clean clone, real drags and typing through `orca computer`, CLI writes from another process: agent appends while a note moves, undo after an agent write, an agent rewriting the note being edited, writes racing Orca's save ([record](docs/discussions/2026-12-08-d02-d08-orca-desktop-acceptance.md)) | Pass (macOS, Orca 1.4.299). The rewrite case failed before the fix in this branch |
-| Installed plugin with its MCP server | `orca plugin update` from `main`, `orca mcp list`, PawMCP started from the install folder (allow list, append, refusal), the installed editor reopening the board, Codex agents launched by Orca ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)) | **Partial** (macOS, Orca 1.4.299). The installed server worked when started manually, and the editor showed the result after reopening. Live refresh was not checked. The terminal got an unresolved path and chat received no server configuration |
+| Installed plugin with its MCP server | `orca plugin update` from `main`, `orca mcp list`, PawMCP started from the install folder (allow list, append, refusal), the installed editor reopening the board, Codex agents launched by Orca ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md)) | **Partial** (macOS, Orca 1.4.299). The installed server worked when started manually, and the editor showed the result after reopening. With manifest configuration alone, the terminal received an unresolved path and chat received no server configuration. When Codex was configured directly, the terminal and chat both updated the board, and the open canvas showed the edit ([follow-up](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md#同日複驗-codex-直接設定)) |
 | Agent launch hook inside Orca | `orca plugin dev load` from a clean clone; `orca plugin dev hook` on a real workspace; a Codex terminal launched by Orca with no prompt, then `/mcp` ([record](docs/discussions/2026-12-09-d09-installed-plugin-acceptance.md#啟動掛鉤實測)) | Pass for terminal Codex (macOS, Orca 1.4.299, Codex 0.174.0): Codex started `cli/pawmcp.ts` from the plugin folder and listed `pawprint: connected (6 tools)`. Found and fixed: the hook overrode a `pawprint` server already in the owner's Codex config; it now leaves such launches alone |
 | Git history panel inside Orca | `orca plugin dev load` from a clean clone. `orca plugin dev request` ran `git.projects` and `git.history` in Orca's own worker process against the local projects (real `project.list`, paging, no paths or emails in the answers). `orca plugin shot --editor` captured the panel in Orca's frame drawing a real repository's history; `git.commit` also ran there on a real commit (changed files, no paths or emails; a short hash refused). `orca plugin shot --editor --act` then clicked inside Orca's frame: **Git** in the toolbar, a commit's message and a paw, each showing its card with the changed files read by the worker | Pass (macOS, Orca 1.4.299). Found and fixed: a calico arm beside a white one read as the same cat; the card hid a picked paw near the bottom of the panel |
 

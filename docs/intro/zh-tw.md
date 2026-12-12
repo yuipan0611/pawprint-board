@@ -3,6 +3,7 @@
 <p align="center">
   <a href="../../README.md"><kbd>English</kbd></a> ·
   <kbd>繁體中文 ✓</kbd> ·
+  <a href="zh-cn.md"><kbd>简体中文</kbd></a> ·
   <a href="ja.md"><kbd>日本語</kbd></a>
 </p>
 
@@ -26,4 +27,4 @@ Pawprint Board 是 **Orca Desktop 的社群外掛**。當一個功能得等另�
 orca plugin install yuipan0611/pawprint-board@main
 ```
 
-維護者是 [@yuipan0611](https://github.com/yuipan0611)，歡迎用繁體中文或英文聯繫。[回報問題](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [提問或給建議](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
+你可以透過 GitHub Issues 聯繫維護者 [@yuipan0611](https://github.com/yuipan0611)。[回報問題](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [提問或給建議](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)

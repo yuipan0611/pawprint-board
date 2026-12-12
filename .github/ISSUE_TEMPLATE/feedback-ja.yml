@@ -1,0 +1,11 @@
+name: 質問・改善案（日本語）
+description: メンテナーに質問したり、使ってみた感想や改善案を送ったりできます。
+assignees: [yuipan0611]
+body:
+  - type: textarea
+    id: feedback
+    attributes:
+      label: 質問やご意見をお聞かせください
+      description: どのような場面で使っていて、何を知りたいか、どう改善できそうかを教えてください。
+    validations:
+      required: true

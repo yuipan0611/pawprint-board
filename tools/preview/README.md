@@ -15,8 +15,7 @@ node tools/preview/build.mjs "$PWD" "$OUT" /path/to/node_modules/typescript
 node tools/preview/drive.mjs "$OUT" "$PWD" /path/to/node_modules/playwright-core "$OUT/shots"
 ```
 
-The driver opens the shipped example board and checks 60 behaviours plus the absence of page
-errors: arrows on selection, link preview, snap and highlight, cancel by blank drop or Esc,
+The driver opens the shipped example board and checks editor behaviour and browser errors: arrows on selection, link preview, snap and highlight, cancel by blank drop or Esc,
 blocks/reference lines, lines following a moved card, note create/edit/discard, pin, create and
 pin, focus from the pinned list, unpin, the three backgrounds, the worktree picker, Open, PR link
 validation and opening, export without workspace ids, reopening the saved text, opening an exported

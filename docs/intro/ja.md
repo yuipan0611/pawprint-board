@@ -3,6 +3,7 @@
 <p align="center">
   <a href="../../README.md"><kbd>English</kbd></a> ·
   <a href="zh-tw.md"><kbd>繁體中文</kbd></a> ·
+  <a href="zh-cn.md"><kbd>简体中文</kbd></a> ·
   <kbd>日本語 ✓</kbd>
 </p>
 
@@ -26,4 +27,4 @@ Orca Desktop 1.4.276 以降が必要です。ターミナルで開発プレビ�
 orca plugin install yuipan0611/pawprint-board@main
 ```
 
-メンテナーは [@yuipan0611](https://github.com/yuipan0611) です。お問い合わせには英語または繁体字中国語をご利用ください。[不具合を報告する](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report.yml) · [質問や改善案を送る](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback.yml)
+GitHub Issues からメンテナーの [@yuipan0611](https://github.com/yuipan0611) に連絡できます。[不具合を報告する](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report-ja.yml) · [質問や改善案を送る](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback-ja.yml)
