@@ -192,6 +192,9 @@ ${POST_IT_COLORS.map(({ hex }) => `[data-color="${hex}"] { --box-color: ${hex}; 
 .popover .primary { background: var(--accent); color: var(--on-accent); }
 .popover .primary:hover { background: var(--accent); filter: brightness(1.08); }
 .popover hr { border: 0; border-top: 1px solid var(--border); margin: 8px 0; }
+.worktree-picker { max-width: calc(100% - 16px); overflow-wrap: anywhere; z-index: 7; }
+.worktree-picker form { grid-template-columns: minmax(0, 1fr); }
+.worktree-picker input { min-width: 0; }
 
 .sidebar { border-left: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; min-width: 0; }
 .sidebar header { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px; font-weight: 600; font-size: 13px; }

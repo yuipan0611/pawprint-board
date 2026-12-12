@@ -1268,6 +1268,7 @@ export function mountBoard(
     }
 
     // worktree picker (add or rebind)
+    box.classList.add('worktree-picker')
     const rebindId = popover?.type === 'worktrees' ? popover.rebindId : undefined
     const rebinding = rebindId ? board.items.find((item) => item.id === rebindId) : undefined
     box.style.left = '50%'

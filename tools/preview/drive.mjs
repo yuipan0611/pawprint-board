@@ -204,6 +204,31 @@ check('reopening the saved file restores cards, notes, lines, pins and backgroun
   (await count(page, '.pins li')) === finalBoard.pins.length && (await page.locator('.pb').getAttribute('data-bg')) === finalBoard.background)
 await page.close()
 
+// A worktree form must fit the remaining canvas even when the sidebars take most of the window.
+for (const width of [390, 1000]) {
+  page = await open('board=empty')
+  await page.setViewportSize({ width, height: 750 })
+  await page.getByRole('button', { name: 'Show Git tree', exact: true }).click()
+  if (width === 390) await page.getByRole('button', { name: 'Show pins', exact: true }).click()
+  else await page.getByRole('separator', { name: 'Resize Git tree' }).press('End')
+  await page.getByRole('button', { name: 'Add a worktree card', exact: true }).click()
+  const form = page.locator('.popover form')
+  await form.getByRole('textbox', { name: 'Worktree name' }).fill('Narrow canvas')
+  await form.getByRole('textbox', { name: 'Branch', exact: true }).fill('feature/narrow')
+  const fits = await form.evaluate(node => {
+    const popup = node.closest('.popover')
+    const canvas = node.closest('.canvas').getBoundingClientRect()
+    const bounds = popup.getBoundingClientRect()
+    return bounds.left >= canvas.left && bounds.right <= canvas.right && popup.scrollWidth === popup.clientWidth
+  })
+  check(`worktree form fits the canvas without horizontal scrolling at ${width}px`, fits)
+  await form.getByRole('button', { name: 'Add card' }).click()
+  const created = (await lastBoard(page)).items.find(item => item.worktree?.name === 'Narrow canvas')
+  check(`Add card saves the entered branch at ${width}px`,
+    created?.worktree.branch === 'feature/narrow' && created.worktree.source === 'manual' && !(await form.count()))
+  await page.close()
+}
+
 // 14. recipient of an exported copy
 custom = exported.data
 page = await open('board=custom')
