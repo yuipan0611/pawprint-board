@@ -471,7 +471,7 @@ await page.setViewportSize({ width: 1280, height: 760 })
 await page.locator('.git-scroll').evaluate((node) => { node.scrollTop = 0 })
 const requested = (await page.evaluate(() => window.__requests)).filter((r) => r.name === 'git.commit').map((r) => r.input.hash)
 check('each commit\'s details are read only once', requested.length >= 2 && new Set(requested).size === requested.length, `${requested.length} requests`)
-await page.locator('.git-branch', { hasText: 'fix/api-rate-limits' }).first().click()
+await page.getByRole('button', { name: 'Local branch · fix/api-rate-limits', exact: true }).first().click()
 for (const bg of ['paper', 'white', 'dark']) {
   await page.locator(`.toolbar button[title="${bg === 'paper' ? 'Warm paper' : bg === 'white' ? 'White' : 'Dark'} background"]`).click()
   await page.waitForTimeout(80)
@@ -559,6 +559,44 @@ check('the coat review draws 12 sheets; dense ones have no grain or pencil filte
   review.length === 12 && review.every((cell) => (cell.dense ? cell.filtered === 0 : cell.filtered > 0)) &&
   review.every((cell) => cell.coats === 'calico,white,tuxedo,black,gray,ginger'), JSON.stringify(review[0]))
 await page.screenshot({ path: `${shots}/18-coat-review.png`, fullPage: true })
+await page.close()
+
+// Shared and diverged refs on a single lane, including a remote-only ref below the paw.
+page = await open('board=example&locale=zh-Hant')
+await page.evaluate(() => {
+  const rows = window.__GIT_HISTORY__.slice(0, 4)
+  const names = [
+    ['HEAD', 'refs/heads/topic', 'refs/remotes/origin/topic', 'refs/remotes/origin/HEAD'],
+    [], ['refs/heads/review'], ['refs/remotes/origin/main']
+  ]
+  window.__GIT_HISTORY__ = rows.map((row, i) => ({ ...row, parents: rows[i + 1] ? [rows[i + 1].hash] : [], refs: names[i] }))
+})
+await page.locator('.toolbar button[title="Show or hide the Git history"]').click()
+await page.waitForSelector('.git-row.current')
+const panelBox = await page.locator('.gitpanel').boundingBox()
+const graphBox = await page.locator('.git-scroll').boundingBox()
+const toolsFit = await page.locator('[data-git-tool]').evaluateAll(buttons =>
+  buttons.every(btn => btn.getBoundingClientRect().height >= 24 && btn.getBoundingClientRect().height <= 25))
+check('the graph begins within 60px of the panel top with six compact controls', graphBox.y - panelBox.y <= 60 && toolsFit)
+const refRows = page.locator('.git-row')
+const cloud = refRows.nth(0).locator('[data-kind="upstream"]')
+check('current and upstream share a row; local-only and remote-only refs label their own rows',
+  await refRows.nth(0).locator('.git-badge').count() === 2 &&
+  await refRows.nth(0).locator('[data-kind="current"]').innerText() === 'topic' &&
+  await cloud.innerText() === '' && (await cloud.getAttribute('aria-label')).includes('origin/topic') &&
+  await refRows.nth(1).locator('.git-badge').count() === 0 &&
+  await refRows.nth(2).locator('[data-kind="local"]').innerText() === 'review' &&
+  await refRows.nth(3).locator('[data-kind="remote"]').innerText() === 'origin/main')
+await cloud.hover()
+const refHelp = page.getByRole('tooltip', { name: /origin\/topic/ })
+await refHelp.hover()
+await page.mouse.move(700, 300)
+await cloud.focus()
+const helpVisible = await refHelp.isVisible()
+await page.keyboard.press('Escape')
+check('remote badge help gives the full ref on hover and focus; Escape keeps focus without executing Git',
+  helpVisible && !await refHelp.isVisible() && await cloud.evaluate(button => button === document.activeElement) &&
+  await page.evaluate(() => !window.__requests.some(r => r.name === 'git.action')))
 await page.close()
 
 // Locale belongs to the Orca frame. Exercise the actual toolbar with mouse and keyboard.

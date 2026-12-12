@@ -180,13 +180,13 @@ export async function readCommit(
 export async function gitControls(path: string, signal?: AbortSignal): Promise<GitControls> {
   const read = (args: string[]) => runGit(path, args, signal, 'Could not read Git references.')
   const [rows, head, headHash] = await Promise.all([
-    read(['for-each-ref', '--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(symref)', 'refs/heads', 'refs/remotes']),
+    read(['for-each-ref', '--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(symref)%09%(upstream)', 'refs/heads', 'refs/remotes']),
     read(['symbolic-ref', '-q', 'HEAD']).then(s => s.trim(), () => ''),
     read(['rev-parse', '--verify', 'HEAD']).then(s => s.trim(), () => '')
   ])
   const refs = rows.trimEnd().split('\n').filter(Boolean).map(line => line.split('\t'))
   const current = refs.find(([ref]) => ref === head)
-  return { refs: refs.filter(row => !row[3]).map(row => row[0]), head, headHash,
+  return { refs: refs.filter(row => !row[3]).map(row => row[0]), head, headHash, upstream: current?.[4] || undefined,
     target: { branch: head, remote: current?.[1] || '', mergeRef: current?.[2] || '' } }
 }
 

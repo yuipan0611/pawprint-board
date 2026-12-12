@@ -2,7 +2,9 @@ import type { ActionStatus, RemoteAction } from './protocol'
 
 export type Tool = 'branches' | 'locate' | RemoteAction | 'refresh'
 type Locale = 'en' | 'zh-Hant' | 'zh-Hans' | 'ja'
+export type RefKind = 'current' | 'upstream' | 'local' | 'remote' | 'tag'
 type Copy = {
+  graph: string; refs: Record<RefKind, string>
   tools: Record<Tool, [string, string]>
   auto: string; all: string; current: string; working: string; ready: string;
   done: Record<RemoteAction, string>
@@ -11,6 +13,7 @@ type Copy = {
 
 const copies: Record<Locale, Copy> = {
   en: {
+    graph: 'Graph', refs: { current: 'Current checkout', upstream: 'Tracked upstream', local: 'Local branch', remote: 'Remote-tracking branch', tag: 'Tag' },
     tools: {
       branches: ['Branches', 'Choose which history to show. Auto follows the current branch and its upstream.'],
       locate: ['Locate current commit', 'Scroll to the commit currently checked out in this project.'],
@@ -24,6 +27,7 @@ const copies: Record<Locale, Copy> = {
     status: { unchanged: 'Already up to date.', diverged: 'The branches have diverged. Inspect their histories before integrating the changes.', noRemote: 'This project has no configured remote.', noUpstream: 'Check out a branch that tracks a remote branch.', dirty: 'Commit or stash local changes before pulling.', moved: 'The current branch or its upstream changed. Check the target and try again.', busy: 'Another Git operation is running.', failed: 'Git could not finish. Check the connection, access and branch history, then refresh.' }
   },
   'zh-Hant': {
+    graph: '圖表', refs: { current: '目前簽出位置', upstream: '目前分支的追蹤目標', local: '本機分支', remote: '遠端追蹤分支', tag: '標籤' },
     tools: {
       branches: ['分支', '選擇圖表顯示的紀錄。「自動」顯示目前分支及其追蹤的遠端分支。'],
       locate: ['定位目前的提交', '捲動到這個專案目前簽出的那一筆提交。'],
@@ -37,6 +41,7 @@ const copies: Record<Locale, Copy> = {
     status: { unchanged: '已經是最新狀態。', diverged: '兩邊的進度已分歧。請先檢查分支紀錄，再決定如何整合。', noRemote: '這個專案尚未設定遠端。', noUpstream: '請切換到已追蹤遠端分支的本機分支。', dirty: '請先提交或暫存工作區變更，再拉取。', moved: '目前分支或追蹤目標已變動，請確認後再試。', busy: '另一個 Git 操作正在執行。', failed: 'Git 未能完成操作。請檢查連線、存取權和分支是否已分歧，再重新整理。' }
   },
   'zh-Hans': {
+    graph: '图表', refs: { current: '当前检出位置', upstream: '当前分支的跟踪目标', local: '本地分支', remote: '远程跟踪分支', tag: '标签' },
     tools: {
       branches: ['分支', '选择图中显示的记录。“自动”显示当前分支及其跟踪的远程分支。'],
       locate: ['定位当前提交', '滚动到此项目当前检出的那次提交。'],
@@ -50,6 +55,7 @@ const copies: Record<Locale, Copy> = {
     status: { unchanged: '已经是最新状态。', diverged: '两边的进度已分叉。请先检查分支记录，再决定如何整合。', noRemote: '此项目尚未配置远程仓库。', noUpstream: '请切换到已跟踪远程分支的本地分支。', dirty: '请先提交或储藏本地更改，再拉取。', moved: '当前分支或跟踪目标已更改，请确认后重试。', busy: '另一个 Git 操作正在进行。', failed: 'Git 未能完成操作。请检查连接、访问权限和分支是否已分叉，再刷新。' }
   },
   ja: {
+    graph: 'グラフ', refs: { current: '現在のチェックアウト先', upstream: '現在の上流ブランチ', local: 'ローカルブランチ', remote: 'リモート追跡ブランチ', tag: 'タグ' },
     tools: {
       branches: ['ブランチ', '表示する履歴を選びます。「自動」は現在のブランチとその上流ブランチを表示します。'],
       locate: ['現在のコミットを表示', 'このプロジェクトでチェックアウト中のコミットまでスクロールします。'],

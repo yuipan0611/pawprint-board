@@ -29,4 +29,6 @@ orca plugin install yuipan0611/pawprint-board@main
 
 Git 面板可选择分支、定位当前提交、获取、拉取、推送和刷新。拉取仅允许快进，推送会发送到当前分支跟踪的远程分支。将鼠标移到按钮上，或按 Tab 聚焦，即可阅读操作说明。
 
+提交行右侧用靶心标记当前检出位置，用分支图标标记其他本地分支，用云朵标记远程跟踪分支。将鼠标停在标记上或按 Tab 聚焦即可查看完整名称。
+
 你可以通过 GitHub Issues 联系维护者 [@yuipan0611](https://github.com/yuipan0611)。[报告问题](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report-zh-cn.yml) · [提问或建议改进](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback-zh-cn.yml)

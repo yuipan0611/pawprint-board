@@ -6,6 +6,7 @@
 import './protocol'
 import type { GitCommit, GitCommitDetail, GitFileChange, GitProject, GitControls } from './protocol'
 import { gitCopy, type Tool } from './git-copy'
+import { commitRefs, refGroups, refBadge, attachRefHelp } from './git-refs'
 import { gitSelect } from './git-controls'
 import { createGitToolbar } from './git-toolbar'
 import * as GG from './gitgraph'
@@ -140,7 +141,8 @@ export function createGitPanel(options: { preferredProject: () => string | undef
   const targetLine = el('div', 'git-target')
   const resultLine = el('div', 'git-result')
   resultLine.setAttribute('role', 'status')
-  element.append(renderHeader(), toolbar.bar, targetLine, resultLine)
+  element.append(renderHeader(), toolbar.bar, resultLine)
+  const dismissRefHelp = attachRefHelp(element)
 
   async function perform(tool: Tool, value?: string) {
     if (working || loading) return
@@ -285,6 +287,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
 
   // ---- rendering ------------------------------------------------------------------------------
   function render() {
+    dismissRefHelp()
     const scroll = element.querySelector('.git-scroll')
     const scrollTop = scroll?.scrollTop ?? 0
     const scrollLeft = scroll?.scrollLeft ?? 0
@@ -295,7 +298,8 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     const target = controls?.target
     const local = target?.branch.replace(/^refs\/heads\//, '') || controls?.headHash.slice(0, 8) || ''
     const tracking = target?.remote && target?.mergeRef ? ' → ' + target.remote + '/' + target.mergeRef.replace(/^refs\/heads\//, '') : ''
-    targetLine.textContent = local ? copy.ready + ' · ' + local + tracking : ''
+    targetLine.textContent = local + tracking
+    targetLine.title = local ? copy.ready + ' · ' + local + tracking : ''
     resultLine.textContent = feedback
     const body = el('div', 'git-scroll')
     element.append(body)
@@ -340,9 +344,6 @@ export function createGitPanel(options: { preferredProject: () => string | undef
 
   function renderHeader(): HTMLElement {
     const header = el('header')
-    const title = el('h2')
-    title.textContent = 'Git history'
-    header.append(title)
     if (projects && projects.length) {
       const picker = el('select', 'git-project')
       picker.disabled = working
@@ -364,7 +365,7 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       })
       header.append(gitSelect(picker, 'project'))
     }
-    header.append(iconButton('×', 'Hide Git history', options.onClose))
+    header.append(targetLine, iconButton('×', 'Hide Git history', options.onClose))
     return header
   }
 
@@ -409,34 +410,25 @@ export function createGitPanel(options: { preferredProject: () => string | undef
       line.dataset.row = String(row)
       line.style.left = `${GG.labelX(graph, row)}px`
       line.style.top = `${GG.rowY(row) - 11}px`
-      const tip = tips.get(row)
-      if (tip?.name) {
-        // The branch name sits beside its paw's row; it selects the path like the paw does.
-        const chip = el('button', `git-branch${selectedPath?.index === tip.index ? ' on' : ''}`)
-        chip.type = 'button'
-        const coat = el('span', 'git-coat')
-        coat.style.background = GG.COATS[tip.coat].paw
-        const label = el('span')
-        label.textContent = tip.refs.length > 1 ? `${tip.name} +${tip.refs.length - 1}` : tip.name
-        chip.title = tip.refs.map((ref) => ref.replace(/^refs\/heads\//, '')).join(', ')
-        chip.append(coat, label)
-        chip.addEventListener('click', () => select(tip.key))
-        line.append(chip)
-      } else {
-        // A branch pointing into the middle of a path has no paw; name it on its commit.
-        for (const ref of commit.refs) {
-          if (!ref.startsWith('refs/heads/')) continue
-          const chip = el('span', 'git-ref')
-          chip.textContent = ref.slice(11)
-          line.append(chip)
-        }
-      }
       const text = el('button', 't')
       text.type = 'button'
       text.textContent = commit.subject || '(no message)'
       text.title = `${commit.subject}\n${commit.hash.slice(0, 7)} · ${commit.author}`
       text.addEventListener('click', () => pick(row))
-      line.append(text)
+      const summary = el('div', 'git-summary')
+      const author = el('span', 'git-author')
+      author.textContent = commit.author
+      summary.append(text, author)
+      line.append(summary)
+      if (commit.refs.includes('HEAD')) line.classList.add('current')
+      const groups = refGroups(commitRefs(commit, controls))
+      if (groups.length) {
+        const badges = el('div', 'git-badges')
+        const tip = tips.get(row)
+        const choose = () => tip ? select(tip.key) : pick(row)
+        groups.forEach((group, index) => badges.append(refBadge(group, copy.refs, index === 0, choose)))
+        line.append(badges)
+      }
       canvas.append(line)
     })
     return canvas
@@ -476,14 +468,10 @@ export function createGitPanel(options: { preferredProject: () => string | undef
     meta.title = `${commit.hash}\n${date.toLocaleString()}`
     card.append(head, label, subject, meta)
 
-    const names = commit.refs.filter(ref => ref.startsWith('refs/heads/') || ref.startsWith('refs/remotes/') || ref.startsWith('refs/tags/'))
-    if (names.length) {
+    const marks = commitRefs(commit, controls)
+    if (marks.length) {
       const refs = el('div', 'git-card-refs')
-      for (const ref of names) {
-        const chip = el('span', 'git-ref')
-        chip.textContent = ref.startsWith('refs/tags/') ? `tag ${ref.slice(10)}` : ref.replace(/^refs\/(heads|remotes)\//, '')
-        refs.append(chip)
-      }
+      for (const mark of marks) refs.append(refBadge([mark], copy.refs, true))
       card.append(refs)
     }
 

@@ -1,5 +1,6 @@
 import { assert, test } from 'orca/testing'
 import type { GitCommit } from './protocol'
+import { commitRefs, refGroups } from './git-refs'
 import { layoutGraph } from './gitgraph'
 import { DENSE_COLUMNS, graphMarkup } from './gitpanel'
 
@@ -41,4 +42,20 @@ test('the picked commit gets a ring and other paths dim', () => {
   assert.ok(/class="dot on" data-row="4"/.test(markup))
   assert.equal(markup.match(/class="arm dim"/g)?.length, 2)
   assert.equal(markup.match(/class="paw on"/g)?.length, 1)
+})
+
+
+test('ref badges distinguish the checkout, its tracking ref, other branches and tags on the same commit', () => {
+  const commit = { ...parallel(1)[0], refs: ['HEAD', 'refs/heads/topic', 'refs/heads/origin/main',
+    'refs/remotes/mirror/feature', 'refs/remotes/origin/main', 'refs/remotes/origin/dev', 'refs/remotes/origin/HEAD', 'refs/tags/v1'] }
+  const controls = { head: 'refs/heads/topic', headHash: commit.hash, upstream: 'refs/remotes/mirror/feature',
+    target: { branch: 'refs/heads/topic', remote: 'mirror', mergeRef: 'refs/heads/feature' }, refs: [] }
+  const groups = refGroups(commitRefs(commit, controls))
+  assert.deepEqual(groups.map(group => [group[0].kind, group[0].icon, group.map(ref => ref.name)]), [
+    ['current', 'locate', ['topic']], ['upstream', 'cloud', ['mirror/feature']], ['local', 'branches', ['origin/main']],
+    ['remote', 'cloud', ['origin/dev', 'origin/main']], ['tag', 'tag', ['v1']]
+  ])
+  const detached = commitRefs({ ...commit, refs: ['HEAD', 'refs/heads/topic'] }, { ...controls, head: '' })
+  assert.deepEqual(detached.map(ref => ref.name), ['HEAD', 'topic'])
+  assert.equal(commitRefs({ ...commit, refs: ['refs/remotes/origin/main'] }, controls)[0].icon, 'cloud')
 })

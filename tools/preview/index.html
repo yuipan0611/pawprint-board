@@ -44,10 +44,10 @@ window.orca = {
       if (name === 'git.projects') return { projects: [{ id: 'demo-shop', name: 'demo-shop' }], truncated: false }
       if (name === 'git.controls') {
         const rows = window.__GIT_HISTORY__ ?? []
-        const refs = rows.flatMap(row => row.refs.filter(ref => ref.startsWith('refs/heads/')))
+        const refs = rows.flatMap(row => row.refs.filter(ref => ref.startsWith('refs/heads/') || ref.startsWith('refs/remotes/')))
         const headRow = rows.find(row => row.refs.includes('HEAD'))
         const head = headRow?.refs.find(ref => ref.startsWith('refs/heads/')) ?? ''
-        return { refs, head, headHash: headRow?.hash ?? '', target: { branch: head, remote: 'origin', mergeRef: head } }
+        return { refs, head, headHash: headRow?.hash ?? '', upstream: head.replace('refs/heads/', 'refs/remotes/origin/'), target: { branch: head, remote: 'origin', mergeRef: head } }
       }
       if (name === 'git.action') return { status: 'done' }
       if (name === 'git.history') {

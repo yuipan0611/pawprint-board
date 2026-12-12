@@ -5,6 +5,9 @@ import type { GitControls } from './protocol'
 export function createGitToolbar(copy: ReturnType<typeof gitCopy>, run: (tool: Tool, scope?: string) => void) {
   const bar = document.createElement('div')
   bar.className = 'git-tools'
+  const heading = document.createElement('h2')
+  heading.textContent = copy.graph
+  bar.append(heading)
   const picker = document.createElement('select')
   const controls = new Map<Tool, HTMLButtonElement | HTMLSelectElement>()
   const names = new Map<Tool, HTMLElement>()

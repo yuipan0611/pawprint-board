@@ -43,7 +43,7 @@ export type GitCommitDetail = {
 
 export type RemoteAction = 'fetch' | 'pull' | 'push'
 export type GitTarget = { branch: string; remote: string; mergeRef: string }
-export type GitControls = { refs: string[]; head: string; target: GitTarget; headHash: string }
+export type GitControls = { refs: string[]; head: string; target: GitTarget; headHash: string; upstream?: string }
 export type ActionStatus = 'done' | 'unchanged' | 'noRemote' | 'noUpstream' | 'dirty' | 'moved' | 'diverged' | 'busy' | 'failed'
 
 declare module 'orca' {

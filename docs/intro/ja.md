@@ -29,4 +29,6 @@ orca plugin install yuipan0611/pawprint-board@main
 
 Git パネルでは、ブランチの選択、現在のコミットへの移動、フェッチ、プル、プッシュ、再読み込みができます。プルは早送りのみで、プッシュ先は現在のブランチの追跡先です。ボタンにポインターを合わせるか、Tab キーでフォーカスすると説明が表示されます。
 
+コミット行の右側では、照準が現在のチェックアウト先、分岐アイコンがほかのローカルブランチ、雲がリモート追跡ブランチを表します。マークにポインターを合わせるか Tab キーでフォーカスすると、完全な名前を確認できます。
+
 GitHub Issues からメンテナーの [@yuipan0611](https://github.com/yuipan0611) に連絡できます。[不具合を報告する](https://github.com/yuipan0611/pawprint-board/issues/new?template=bug-report-ja.yml) · [質問や改善案を送る](https://github.com/yuipan0611/pawprint-board/issues/new?template=feedback-ja.yml)
